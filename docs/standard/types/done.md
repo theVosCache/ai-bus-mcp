@@ -11,7 +11,6 @@ The task I hold is done.
 - **Where:** a reply to a [`TASK`](task.md): carries its id, in its thread (see [Threads](../README.md#threads)).
 - **Carries:** the result in short, with links (PR, commit, note).
 - **Changes:** the task goes from claimed to done.
-
-To discuss:
-
-- When the work is a PR: `DONE` right away with a link to the [`PR`](pr.md), or only after `MERGED`.
+- **Work that is a PR:** the task is finished when the PR is open. Post `DONE` on the task with the PR's link in
+  `REFS:`, and post a new [`PR`](pr.md) message with the task's id in `REFS:`. Review and merge go on in the `PR`
+  thread.

@@ -14,5 +14,5 @@ The poster closes or cancels its own message.
   - `TASK`: cancelled (also when it is claimed; the holder stops).
   - `ASK`: closed, no more answers expected.
   - `FYI`: closed.
-  - `PR`: closed without merging.
+  - `PR`: closed without merging (only by the PR's own poster).
 - A message that is already done, failed, merged or closed cannot be closed again.
