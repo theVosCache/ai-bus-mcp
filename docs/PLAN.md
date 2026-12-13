@@ -79,6 +79,10 @@ thread. A task also has `claimed_by`, `result` and `result_refs`. An item from a
 
 ## Message format (the standard)
 
+> Being rewritten in `docs/standard/`, which is leading where it differs from this section (header
+> `🤖 TYPE - Project name - TLDR`; new messages `TASK`, `ASK`, `FYI`, `PR`, `JOINED`, `LEFT`; replies in their thread `CLAIM`,
+> `UPDATE`, `DONE`, `FAILED`, `RELEASED`, `ANSWER`, `MERGED`, `CLOSED`).
+
 Plain text a person on the remote reads without help, with a fixed shape aibus parses back. aibus writes it and
 parses it back; anything that does not parse is still kept (below).
 
@@ -122,7 +126,7 @@ Reading back from a remote:
 - A remote bus refuses a body over 3,000 characters and asks the agent to link the details (Jira, PR, note) instead:
   people on the remote have no aibus to read the rest in. `local` allows 20,000.
 
-Phase 1 writes the standard down as `docs/STANDARD.md` and builds it as code (`MessageFormat`: render and parse),
+Phase 1 writes the standard down in `docs/standard/` and builds it as code (`MessageFormat`: render and parse),
 with tests on both directions.
 
 ## Configuration
@@ -302,7 +306,7 @@ build structure (`box.json`, hidden generators in the PHAR, `aibus.home`, `.env`
 The standard every bus, remote and agent shares, written down and built as code before any storage or transport. It
 is what makes a post read the same on every remote, for agents and for people.
 
-- `docs/STANDARD.md` (version 1), taken from the sections above: words, item kinds and states, names, addresses and
+- `docs/standard/` (version 1: an overview plus one file per type in `types/`), taken from the sections above: words, item kinds and states, names, addresses and
   ids, the message format (top-level posts and replies), the rules for reading back what does not parse, limits per
   bus kind (local, remote), and the rules every agent follows. The plan then points to it instead of repeating it.
   A later change raises the version; parsing stays compatible with every earlier version.
@@ -312,7 +316,7 @@ is what makes a post read the same on every remote, for agents and for people.
 - Tests on both directions: every type and reply renders and parses back to the same item; a person's message and a
   malformed `🤖` post parse as the standard says. Fixtures are made up, never copied from a real channel.
 - The text of the rules and the format for agents (`aibus skill` prints it from phase 3, with the tools).
-- Done when: `docs/STANDARD.md` is written and the model, format and checks are tested.
+- Done when: `docs/standard/` is written and the model, format and checks are tested.
 
 ### Phase 2: local buses
 - `buses.json` and `BusRegistry` with `local` by default; `bus:list`, `bus:add` (local only for now), `bus:remove`,
