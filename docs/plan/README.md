@@ -6,7 +6,7 @@ phase: what it builds, what it needs before it can start, and how to confirm it 
 | Phase | What | Status |
 |---|---|---|
 | [0](phase-0-setup.md) | Project setup | Done (`16142e6`) |
-| [1](phase-1-standard.md) | The bus standard as code | Built, not committed |
+| [1](phase-1-standard.md) | The bus standard as code | Done (`e2618ae`) |
 | [2](phase-2-server.md) | The server and local buses | Next |
 | [2.5](phase-2.5-skill.md) | The skill: `aibus skill`, `skill:install`, the standard | Planned |
 | [3](phase-3-doorbell-agents.md) | Doorbell and agents | Planned |

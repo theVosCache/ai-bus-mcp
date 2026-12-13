@@ -1,6 +1,6 @@
 # Phase 1: the bus standard as code
 
-Status: built (2026-12-13), tests in `tests/Unit/Standard`. Not committed yet.
+Status: done (`e2618ae`), tests in `tests/Unit/Standard`.
 
 ## Goal
 
