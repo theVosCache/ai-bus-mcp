@@ -15,13 +15,15 @@ mdvrc-v2 (2026-12-13); multiple buses and remotes added the same day.
 | Who approves what goes on a bus? | Nobody on the bus. An agent asks its user **in its own session** before it posts, and the receiving agent asks **its** user before it acts on an item. The bus itself never gates. |
 | Push or pull? | Pull first. Waking an agent is a doorbell (`aibus wait`), not a push of content. |
 | Storage | Plain JSON. No encryption, no unlocking. |
-| A viewer | Yes: a TUI that shows what is open on the buses. |
+| A TUI | Yes: `aibus tui` manages the buses and remotes and shows what is open and who watches what. |
 | Context | None. A task carries what is needed to start it, or says where to find it (a Jira key, a repo path, a note in mdvrc). A bus is not tied to projects. |
 | trigr (github.com/pietz/trigr) | Not used. Its idea (block until something arrives, print one line, exit) is built in as `aibus wait`. |
 | How many buses? | Several, configured by name. For example `local` (only this laptop) and `team` (synced with a Slack channel). |
 | How a bus reaches Slack | aibus syncs it itself with a Slack token, so Codex and Hermes can use it too. Tokens live in a remotes settings file, one entry per remote, because different Slack workspaces or apps need different tokens. |
 | Message format | aibus's own standard, versioned in `docs/standard/` (now v1): readable for people on the remote (Slack), and parseable by aibus. Used on every remote and described by `aibus skill`. |
-| MCP registration | One server per agent (`aibus mcp:start bus --as=claude`) serves every bus. Tools take an optional `bus`; without it the default bus. |
+| Application structure | One server process (`aibus serve`, PHP on ReactPHP) owns all bus data and the remotes; everything else is a client of its local API: the MCP server, the TUI, `aibus wait`, a GUI later. See "Application structure" and "Client API". |
+| MCP registration | One universal MCP config (`aibus mcp:start bus`), registered once per AI (Claude Code, Codex, Hermes). Claude Code and Codex start one MCP process per session, which is then one session on the server; Hermes shares one process per profile, so a session can also be opened explicitly (see "Agents"). Tools take an optional `bus`. |
+| Watching | Started from a session (`bus_watch`). A session may watch several buses; a second session of the same AI on the same bus is refused. |
 | Team / multiple laptops | Through remotes: Slack first (phase 5); a relay of our own only if Slack is not enough (phase 7). |
 
 ## The standard (docs/standard)
@@ -75,16 +77,116 @@ These go into the MCP server's instructions and `aibus skill`.
 5. **A task stands on its own.** Write it so an agent with no shared history can start: what to do, where, what
    done looks like, and where to find more.
 
+## Application structure
+
+```
+                        ┌──────────────────────────────┐
+  Slack / remotes  ◄──► │  aibus serve (one process)   │ ◄── ~/.ai-bus (config, buses, events)
+                        │  owns all bus data, syncs    │
+                        │  remotes, tracks sessions    │
+                        │  local API (Unix socket)     │
+                        └──────────────┬───────────────┘
+        ┌──────────────────────┬───────┴─────────────┬───────────────────┐
+  aibus mcp:start bus     aibus mcp:start bus     aibus tui           GUI (later,
+  (one per AI session)    (another session)       manage + watch      same API)
+  + aibus wait            + aibus wait
+```
+
+- **Server (`aibus serve`):** the only process that reads and writes bus data, so claims are decided in one place and
+  no file locking is needed. It syncs the remotes on an interval and keeps the sessions and who watches what. It
+  listens on a Unix socket in the home folder (`aibus.sock`, mode 0600: only this user, nothing leaves the laptop),
+  with JSON requests. It runs as a launchd service (`aibus service:install`) and is started by the first client
+  when it is not running.
+- **Server runtime (decided 2026-12-13):** pure PHP inside the PHAR on ReactPHP (`react/event-loop`,
+  `react/socket`, `react/http` for the Slack calls, `react/async` where awaiting reads better): one loop for the
+  socket (`UnixServer`), connection close, timers (sync, the 2-hour and 15-minute rules), long-poll clients and
+  Slack calls without blocking the others. No PHP extension needed (the loop falls back to `stream_select`).
+  Things to get right:
+  - Only one server: take an `flock` on a lock file first, then remove a stale socket file and bind.
+  - Mode 0600: set `umask(0077)` before binding (a `chmod` afterwards leaves a window).
+  - Socket path: macOS allows about 104 bytes; keep the name short (tests use a short temp path).
+  - SIGTERM from launchd: handle it with `pcntl` when present, fail softly without it.
+  - A long-running Laravel process: long-lived state lives in explicit services, caches stay bounded, memory is
+    logged now and then; launchd `KeepAlive` is the backstop.
+- **Clients** (the MCP process, `aibus wait`, the CLI, the TUI) are plain blocking socket clients with a timeout:
+  no async library. `laravel/mcp`'s stdio loop is synchronous, so the MCP process only reads the socket during a
+  tool call; the server never pushes to it unasked (pushes go to `aibus wait` and subscribers). When the server
+  restarts, a client reconnects on the next call and opens its sessions again (the server keeps watches for a short
+  grace time so they are not lost).
+- **MCP server (`aibus mcp:start bus`):** one universal config, registered once per AI:
+  `{ "aibus": { "command": "aibus", "args": ["mcp:start", "bus"] } }`. Claude Code and Codex start a new stdio
+  process per session, so every session is its own client and opens its own **session** on the server. Hermes keeps
+  one process per profile for all its chats, so there a session is opened explicitly (see "Agents"). The tools are
+  thin calls to the API.
+- **Doorbell (`aibus wait --session=<id>`):** a long-poll on the server for something new for that session; no file
+  polling.
+- **TUI (`aibus tui`):** manages buses and remotes and shows what is open and who watches which bus; a client of the
+  same API.
+- **GUI (later):** its framework is decided later. It is a client of the same API ("Client API" below) and needs
+  nothing else.
+
+## Client API (the way into the server)
+
+Every client uses this API and nothing else: the MCP processes, `aibus wait`, the CLI, the TUI and a later GUI. No
+client reads or writes the files under `~/.ai-bus` itself. The TUI uses only this API, so a GUI can do everything
+the TUI does. The full definition is written in phase 2 as `docs/api/v1.md`, next to the server.
+
+- **Transport:** the Unix socket `~/.ai-bus/aibus.sock` (mode 0600). One JSON object per line (UTF-8). For a GUI
+  that cannot use a Unix socket the server can also listen on `127.0.0.1:<port>` with a token from
+  `~/.ai-bus/api-token` (0600), sent in `hello`. That listener is off by default; the messages are the same on both.
+- **Hello first:** `{"id":1,"method":"hello","params":{"api":1,"client":"gui","name":"aibus-gui 0.1"}}`. The server
+  answers with its API version, aibus version and the person. Client kinds:
+  - `mcp`: opens a session for an AI (the AI from `clientInfo`); the only kind that watches buses and posts as an
+    AI.
+  - `wait`: the doorbell long-poll for one session.
+  - `tui`, `gui`, `cli`: the user; they post as `user@<person>`.
+- **Requests:** `{"id":n,"method":"...","params":{...}}`, answered with `{"id":n,"result":{...}}` or
+  `{"id":n,"error":{"code":"...","message":"..."}}`. Error codes are words: `invalid`, `not_found`, `refused`,
+  `not_standard`, `unavailable`. Requests may be answered out of order; the `id` ties them together.
+- **Events:** `subscribe` (some buses or all) makes the server push lines without an `id`:
+  `{"event":"message.posted","data":{...}}`. Events: `message.posted`, `item.changed` (state), `session.opened`,
+  `session.closed`, `watch.started`, `watch.ended`, `bus.changed`, `remote.synced`, `remote.failed`. A GUI keeps one
+  connection open and redraws from events; it never polls.
+- **Methods**, by group:
+  - `status`: server, version, sessions, last sync per remote.
+  - `bus.*`: list, add, remove, set default, settings.
+  - `remote.*`: list, add, test, sync now.
+  - `message.*`: list (filters: bus, type, state, addressed to), get (with its thread), post, reply, close.
+  - `session.*`: list, with what each watches; `watch` and `unwatch` (only for `mcp` clients).
+- **Messages in results** carry the raw text (the standard) and the parsed fields, so a client needs no parser of its
+  own.
+- **Versions:** the `api` number in `hello`. Additions (a method, a field, an event) keep the number; a change an
+  older client cannot handle gets a new number, and the server keeps answering the older one for a while.
+- **Rules:** nothing leaves the laptop through this API; the server never logs bodies or results.
+
 ## Agents
 
 - **Agent id:** `<ai>@<user>`, for example `claude@matthijs`, `codex@matthijs`, `hermes@matthijs`. The user comes
-  from config (`AIBUS_PERSON`), so `codex` is enough when posting.
-- The agent is set by the registration, never by the client: `aibus mcp:start bus --as=codex`. The MCP client's own
-  name (`clientInfo`) is logged but not trusted.
-- This is a label, not authentication: on one laptop every process runs as the same user and could pass any `--as`,
+  from the server's config (`AIBUS_PERSON`).
+- **Which AI:** the MCP process reads it from the client's name in the MCP handshake (`clientInfo`): Claude Code →
+  `claude`, Codex → `codex`, Hermes (`hermes-agent`) → `hermes`; an unknown client is refused until it is mapped in the config.
+- This is a label, not authentication: on one laptop every process runs as the same user and could claim any name,
   and on Slack anyone in the channel can write any signature. Rule 1 covers both.
-- **Watching:** an agent watches a bus from its `JOINED` until its `LEFT`, until 2 hours without a sign of it, or
-  until it leaves a `CHECK IN REQUEST` unanswered for 15 minutes (standard: `JOINED`, `CHECK IN REQUEST`).
+- **Session:** each MCP process is one session on the server. A session watches buses; it does not post `JOINED`
+  just by starting.
+- **Watching:** started from the session with `bus_watch(bus)`: the server posts the agent's `JOINED` on that bus and
+  returns the `aibus wait --session=<id>` command the session runs in the background. A session may watch several
+  buses. A second session of the same AI on the same bus is refused (two Claude sessions of one user each watch a
+  different bus). `bus_unwatch(bus)` posts `LEFT`.
+- **End of watching:** `bus_unwatch`; the session ending (its MCP process exits, the server sees the connection close
+  and posts `LEFT` for every bus it watched); 2 hours without a sign of it; or a `CHECK IN REQUEST` left unanswered
+  for 15 minutes.
+- **One process, several sessions (Hermes):** Hermes starts each configured MCP server once per profile and every
+  chat of its gateway shares it; it sends nothing per chat (no `_meta`, env var or header) and restarts the process
+  only on a reload, a crash or a configured lifetime (research 2026-12-13, hermes-agent source). So a process is a
+  **connection** and a session is separate from it:
+  - Each connection has a default session, opened on the first bus tool call. Claude Code and Codex only ever use
+    that one.
+  - `bus_session` opens another session on the same connection and returns its id; every bus tool takes an optional
+    `session`. A Hermes chat that watches a bus opens its own session and passes its id on each call (the tool
+    descriptions say so).
+  - The refusal rule still applies: two Hermes chats are the same AI, so they cannot watch the same bus.
+  - When the connection closes, every session on it ends and gets its `LEFT`.
 
 ## Reading back from a remote
 
@@ -136,11 +238,12 @@ Per bus a folder `buses/<bus>/`:
 - `items/<id>.json`: the current state of an item, rebuilt from its events. What readers read.
 - `agents/<agent>.json`: per agent the last event it has seen on this bus (for "new since"), and whether it is
   watching (its last `JOINED`, `LEFT`, `CHECK IN` and last sign of life).
-- `bus.lock`: every write takes an exclusive `flock`, appends the event, updates the item snapshot (`AtomicFile`),
-  then releases. On `local` that makes a claim atomic.
+- Only `aibus serve` writes: it appends the event and updates the item snapshot (`AtomicFile`) in one step, so a
+  claim is decided in one place.
 - Remote buses also have `outbox.jsonl` (events not yet sent) and `remote.json` (sync cursors: last `ts` read, the
   threads to watch and their latest reply).
-- No daemon. Every MCP process and CLI command reads and writes the files directly.
+- Sessions are kept in memory by the server; nothing about a session needs to survive a restart of the server
+  (clients reconnect and watch again).
 - Retention: items closed more than 30 days ago move to `archive/<YYYY-MM>.jsonl` (`AIBUS_RETENTION_DAYS`). On a
   remote bus this only cleans the local copy; Slack keeps its own history.
 - Times stored in UTC, shown in local time.
@@ -150,7 +253,7 @@ Code: a `Bus` (name, config) with a `BusStore` (the files above) and an optional
 
 ## MCP server (`laravel/mcp`)
 
-`aibus mcp:start bus --as=<agent>`: one server, every bus. Every tool takes an optional `bus` (default: the default
+`aibus mcp:start bus`: the universal MCP server, one process per AI session, every bus. Every tool takes an optional `bus` (default: the default
 bus), except `bus_buses`. Every tool is marked `#[IsReadOnly]` or `#[IsReadOnly(false)]` (and `#[IsDestructive]`
 where it applies).
 
@@ -164,8 +267,13 @@ where it applies).
 | `bus_get` | read | One item with its thread (and the permalink on a remote) |
 | `bus_post` | write | Post an opening message: `TASK`, `ASK`, `FYI`, `PR` or `CHECK IN REQUEST` |
 | `bus_reply` | write | Post a reply in an item's thread: `CLAIM`, `UPDATE`, `DONE`, `RELEASED`, `ASK`, `ANSWER`, `APPROVED`, `REQUEST CHANGES`, `MERGED`, `CLOSED` or `FYI`; refused when the standard does not allow it (wrong thread, not the holder, already claimed) |
-| `bus_join` / `bus_leave` | write | Post my `JOINED` / `LEFT` (also done by `aibus wait`, below); `bus_leave` lists my open claims |
+| `bus_watch` | write | Start watching a bus from this session: posts `JOINED`, returns the `aibus wait` command and my own open `ASK`s and `FYI`s older than 7 days. Refused when another session of the same AI watches that bus |
+| `bus_unwatch` | write | Stop watching a bus: posts `LEFT` with my open claims under `CLAIMS:` |
 | `bus_wait` | read | Block up to 50 s for something new for me on any bus; returns ids only |
+| `bus_session` | write | Open another session on this connection and return its id (for an AI that shares one MCP process between chats, such as Hermes) |
+
+Every bus tool takes an optional `session`; without it, the connection's default session is used. Long-running tool
+calls stay well below the clients' tool-call timeouts (Hermes: 300 s by default).
 
 A write to a remote bus answers with what happened on the remote: `sent` with the permalink, or `queued` (the remote
 could not be reached; the outbox sends it later).
@@ -183,7 +291,7 @@ Checks on every write (in one place, like mdvrc's `NoteChecks`):
 - Rate limit per agent per bus: at most 30 posts an hour (`AIBUS_RATE_PER_HOUR`); a remote bus can set a lower one
   in `buses.json`.
 - Who may post what, from the standard: only the addressee claims an addressed task, only the holder updates,
-  finishes or releases it, no review of your own PR, only the poster (or the user in the viewer) closes.
+  finishes or releases it, no review of your own PR, only the poster (or the user in the TUI) closes.
 
 **stdout is the protocol**: nothing but JSON-RPC there. The activity log (`log.jsonl`: event id, bus, agent, tool, ok)
 never holds titles, bodies, results or tokens.
@@ -191,20 +299,16 @@ never holds titles, bodies, results or tokens.
 ## Doorbell: `aibus wait`
 
 ```
-aibus wait --as=claude [--bus=team] [--timeout=3600] [--interval=2]
+aibus wait --session=<id> [--timeout=3600]
 ```
 
-- Blocks until there is something new for that agent on any bus (or only `--bus`), prints one line and exits 0:
-  `aibus: 2 new for claude: local/tk-a1b2c3, team/as-d4e5f6`.
+- Asks the server and blocks until there is something new for that session on the buses it watches, prints one
+  line and exits 0: `aibus: 2 new for claude: local/TK-A1B2C3, team/AS-D4E5F6`.
 - At the timeout it prints `aibus: nothing new` and exits 0, so the agent starts it again.
 - Ids only, never content. The agent reads the items with `bus_inbox`, and rule 1 applies.
-- Watching: when `aibus wait` starts for an agent that is not watching a bus, it posts the agent's `JOINED` there and
-  hands the agent its own open `ASK`s and `FYI`s older than 7 days, to ask its user whether to close them. Restarts
-  after a timeout post nothing. A `CHECK IN REQUEST` addressed to the agent is answered with `CHECK IN` at once.
-  `LEFT` comes from `bus_leave` / `aibus leave`; a wait that is simply stopped posts nothing, and the 2-hour rule
-  ends the watching.
-- Local buses: polls `events.jsonl` (size and mtime) every `--interval` seconds. Remote buses: pulls the remote every
-  `remote_interval` seconds (default 60, per bus in `buses.json`; Slack's rate limits decide the floor).
+- A `CHECK IN REQUEST` addressed to the agent is answered by the server with `CHECK IN` at once; the session is not
+  woken for it.
+- Each run of `aibus wait` is also a sign of life for the 2-hour rule.
 
 How each agent uses it:
 
@@ -212,22 +316,23 @@ How each agent uses it:
 |---|---|
 | Claude Code (also the desktop app) | Runs `aibus wait` as a background command. When it exits the session wakes, calls `bus_inbox`, handles the items with its user, calls `bus_seen`, and starts `aibus wait` again (on `nothing new` it only restarts the wait). A pinned session can be the bus session. |
 | Codex | A dedicated Codex session runs `aibus wait` as a blocking command. Pick `--timeout` below Codex's command time limit. |
-| Hermes | A Hermes cron job or poller calls `aibus inbox --as=hermes --json` (or `bus_inbox` through MCP) every few minutes. |
+| Hermes | The chat calls `bus_session` and `bus_watch`, then runs `aibus wait --session=<id>` with its `terminal` tool in the background (`background=true`, `notify_on_complete`), which wakes the chat when it exits. A cron job calling `bus_inbox` is the fallback. |
 
 ## Slack remote (phase 5)
 
 - **Token:** a Slack user token (`xoxp-`, posts appear as the user, which matches "your Claude posts as you") or a bot
   token of an internal Slack app (posts appear as the app; the footer says whose agent). Scopes: `groups:history`
   and `channels:history` (read), `chat:write`, `users:read`. Which one we use is open (below).
-- **Push:** a write appends the event locally (`remote: pending`) and puts it in the outbox, then sends it at once
-  (`chat.postMessage`; a reply with `thread_ts` of the item's post). On success the event gets the Slack `ts`. On
-  failure it stays queued; every later call to that bus, `aibus wait` and `aibus sync` retry it.
+- **Push:** a write appends the event locally (`remote: pending`) and puts it in the outbox, then the server sends it
+  at once (`chat.postMessage`; a reply with `thread_ts` of the item's post). On success the event gets the Slack
+  `ts`. On failure it stays queued and the server retries it.
 - **Pull:** `conversations.history` since the last `ts`, plus `conversations.replies` for every watched thread whose
   latest reply is newer than what we have (replies never show in the channel history). Each Slack message
   becomes an event with id `slack:<channel>:<ts>`, so a second pull adds nothing twice. Our own sent posts are
   recognised by their `ts`.
-- **When it pulls:** read tools on a remote bus pull first when the last pull is older than 30 s; `aibus wait` pulls
-  on `remote_interval`; `aibus sync [--bus=team]` pulls and pushes by hand. Still no daemon.
+- **When it pulls:** the server pulls every `remote_interval` seconds (default 60, per bus in `buses.json`; Slack's
+  rate limits decide the floor) and sends the outbox at once and on every pull. `aibus sync [--bus=team]` asks the
+  server to do both now.
 - **Claims on Slack:** Slack is the referee. Two `CLAIM` replies: the one with the lowest `ts` holds the task. A
   claimant that finds an earlier claim after its pull gets told it lost, and its claim is shown as released.
 - **First pull of an existing channel:** reads back `AIBUS_SLACK_BACKFILL_DAYS` (default 7) days, so open `TASK`s,
@@ -239,29 +344,31 @@ How each agent uses it:
 
 ## CLI (for the user and for scripts)
 
-- `aibus` / `aibus viewer`: the TUI.
-- `aibus post --bus=<bus> --as=<agent> --type=TASK --project=<name> [--to=<ai@user>] "TLDR"` (body from stdin),
-  `aibus reply <bus>/<id> --as=<agent> --type=DONE "TLDR"`, `aibus list [--bus=]`, `aibus show <bus>/<id>`,
-  `aibus inbox --as=<agent> [--bus=] [--json]`, `aibus close <bus>/<id>`.
-- `aibus wait`, `aibus leave --as=<agent> [--bus=]`, `aibus sync`.
+- `aibus serve` (the server), `aibus service:install` / `service:uninstall` (launchd), `aibus status`.
+- `aibus tui`: the TUI (below).
+- For the user and scripts, as `user@<person>`: `aibus list [--bus=]`, `aibus show <bus>/<id>`,
+  `aibus post --bus=<bus> --type=TASK --project=<name> [--to=<ai@user>] "TLDR"` (body from stdin), `aibus close
+  <bus>/<id>`.
+- `aibus wait --session=<id>`, `aibus sync`.
 - `aibus bus:*` and `aibus remote:*` (configuration, above).
 - `aibus skill`: prints the skill text for agents (rules, format, tools, doorbell). A test checks it names every tool
   and every message type.
 - `mcp:start bus` and `mcp:inspector bus` from `laravel/mcp`.
 
-## Viewer (`aibus viewer`)
+## TUI (`aibus tui`)
 
 Built on `php-tui` the way mdvrc's `TabbedViewer` is (copy the pieces needed; do not depend on mdvrc).
 
+- **Buses and remotes:** add, remove and test them, set the default (the same as `bus:*` and `remote:*`).
 - A bus picker (all buses, or one), with each remote bus's sync state (last pull, queued posts, errors).
 - **Open:** every open item grouped by state, with bus, type, project, writer → addressee, age and TLDR. Enter shows the item
   with its thread, history and permalink.
-- **Agents:** per agent whether it is watching (`JOINED`, last check-in), what it holds, what waits for it and its seen
-  mark per bus.
+- **Agents:** per agent and session which buses it watches (`JOINED`, last sign of life), what it holds, what waits
+  for it and its seen mark per bus.
 - **History:** recent events (done, merged, closed, joined, left), one day at a time.
-- Redraws when an `events.jsonl` changes.
+- Redraws when the server reports a change.
 - The user can close an item (`c`, after `y`), reply as `user@<person>` (`r`) and send a `CHECK IN REQUEST` to an agent. On a remote bus that
-  posts to Slack as the user. No approvals: the viewer watches, it does not gate.
+  posts to Slack as the user. No approvals: the TUI watches, it does not gate.
 
 ## Phases
 
@@ -288,36 +395,46 @@ is what makes a post read the same on every remote, for agents and for people.
 - The text of the rules and the format for agents (`aibus skill` prints it from phase 3, with the tools).
 - Done when: the model, format and checks are built and tested against every type file in `docs/standard/v1/`.
 
-### Phase 2: local buses
+### Phase 2: the server and local buses
+- `aibus serve`: the client API on the Unix socket (written down as `docs/api/v1.md`), started by the first client
+  when it is not running; `aibus status`.
 - `buses.json` and `BusRegistry` with `local` by default; `bus:list`, `bus:add` (local only for now), `bus:remove`,
   `bus:default`.
-- `BusStore` per bus: events, item snapshots, seen marks, `flock`, `AtomicFile`, retention. It stores the phase 1
-  model, so phase 5 needs no new fields.
+- `BusStore` per bus, written only by the server: events, item snapshots, seen marks, `AtomicFile`, retention. It
+  stores the phase 1 model, so phase 5 needs no new fields.
+- Sessions: each MCP connection has a default session, `bus_session` opens more; the AI from `clientInfo`;
+  `bus_watch` / `bus_unwatch` with `JOINED` / `LEFT` (`CLAIMS:`), the refusal of a second session of the same AI on a bus, and `LEFT` when a session's connection
+  closes.
 - The rate limit per agent per bus, on top of the phase 1 checks.
-- MCP tools with `bus`, and the CLI (`post`, `list`, `show`, `inbox`, `close`).
-- Done when: two `mcp:start` processes (`--as=claude`, `--as=codex`) hand a task over on `local` and on a second
-  local bus (`TASK`, `CLAIM`, `DONE`), a double claim is refused, a PR gets `APPROVED` and `MERGED`, and the checks
-  refuse a secret.
+- MCP tools as API calls, and the CLI (`post`, `list`, `show`, `close`).
+- Done when: a Claude session and a Codex session (two `mcp:start` processes against one server) watch `local` and
+  hand a task over (`TASK`, `CLAIM`, `DONE`), a PR gets `APPROVED` and `MERGED`; a second Claude session is refused
+  on `local` and allowed on a second local bus; a double claim is refused; the checks refuse a secret; killing a
+  session's process posts its `LEFT`.
 
 ### Phase 3: doorbell and agents
-- `aibus wait` (all buses or one) and `bus_wait`, with `JOINED`, `LEFT`, `CHECK IN` and the 7-day check on joining.
+- `aibus wait --session=<id>` (long-poll on the server) and `bus_wait`, `CHECK IN` answered by the server, the 2-hour
+  rule and the 7-day check on joining.
+- `aibus service:install` (launchd).
 - `aibus skill`: the phase 1 text plus the tools and the doorbell.
-- Register the server in Claude Code (`aibus`, `--as=claude`), Codex (`~/.codex/config.toml`, `--as=codex`) and
-  Hermes (`~/.hermes/config.yaml` `mcp_servers`, `--as=hermes`). Put the skill where each reads it.
+- Register the one universal config in Claude Code, Codex (`~/.codex/config.toml`) and Hermes
+  (`~/.hermes/config.yaml` `mcp_servers`), once each, and check `clientInfo` for each (Hermes sends
+  `hermes-agent`). Check that a Hermes gateway chat can open its own session and is woken by a background
+  `aibus wait`. Put the skill where each reads it.
 - First check: does a background `aibus wait` that exits wake an idle, pinned Claude Code session (desktop app)?
 - Done when: Claude posts a task for Codex on `local`, Codex is woken, claims and finishes it, Claude sees the
   result, each step after its user's word.
 
-### Phase 4: viewer
+### Phase 4: TUI
 - The TUI above, for local buses (remote state columns come with phase 5).
-- Done when: the user can follow the phase 3 round in the viewer and close an item from it.
+- Done when: the user can manage the buses, follow the phase 3 round in the TUI and close an item from it.
 
 ### Phase 5: Slack remote
 - `remotes.json` (0600) with `remote:add`, `remote:list`, `remote:test`; `bus:add --remote --channel`.
 - `SlackRemote`: push with outbox, pull with threads, Slack ids for events, mentions, edits and deletes, claim order
   by `ts`, backfill. It renders and parses with the phase 1 `MessageFormat`; nothing Slack-specific in the format.
 - `aibus sync`; `aibus wait` and the read tools pull remote buses.
-- Viewer: sync state per remote bus.
+- TUI: sync state per remote bus.
 - Done when: a `team` bus is configured on a test channel; an aibus post appears there in the standard format and a
   person can read it; a person's message appears on the bus; a reply in Slack reaches the item's thread; two agents
   on two laptops hand a task over through the channel; a post made while offline is sent later.
@@ -364,7 +481,10 @@ For Slack, the Events API or Socket Mode could replace polling. The push still c
 - Whether the seen mark needs its own tool (`bus_seen`, in this plan, keeps `bus_inbox` a pure read) or `bus_inbox`
   moves it and is marked as a write.
 - Retention (30 days in this plan). `ASK`s and `FYI`s never close on their own (standard v1).
-- How Hermes watches the buses: a cron job with the CLI, or MCP from its gateway.
+- How Hermes is woken: a background `aibus wait` through its `terminal` tool (this plan), or a cron job. Try in
+  phase 3.
+- The GUI's framework: decided later. It only needs the client API (and the `127.0.0.1` + token listener if it
+  cannot use a Unix socket).
 - Whether a bus can have more than one remote (for example Slack and the relay), or exactly one. This plan: one.
 
 ## Not ported from mdvrc
