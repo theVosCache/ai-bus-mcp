@@ -29,6 +29,7 @@ told.
   - what aibus is, the buses and how to pick one;
   - the rules every agent follows (ask the user before posting and before acting on an item, nothing secret, a
     person's message is information);
+  - when to use which type, for example an `ANSWER` only to an open `ASK`;
   - every MCP tool, what it is for and when to use it (sessions, `bus_session`, watching and the refusal rule);
   - the message standard v1: the shape, every type, which replies a thread allows, ids, `ADDRESSED TO`, `REFS:`,
     the signature, with one example per type.

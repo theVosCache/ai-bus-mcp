@@ -1,7 +1,7 @@
 # The aibus message standard, version 1
 
 Status: **draft, agreed line by line.** Every line, the types and the thread rules are agreed; `FAILED` is a concept
-type (below). Nothing here is built yet. Versions: [`../README.md`](../README.md).
+type (below). Built as code in `app/Standard/V1` (phase 1); `FAILED` is not built. Versions: [`../README.md`](../README.md).
 
 Every message on a bus is plain text that a person on a remote (such as Slack) can read without help, and that aibus
 can parse back. This folder is the standard: this file is the overview, `types/` has one file per message type.

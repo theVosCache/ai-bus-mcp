@@ -6,10 +6,10 @@ can hand tasks to each other, ask questions and leave notes. It has several name
 to a remote such as a Slack channel. The design is `docs/PLAN.md`; each phase is a file in `docs/plan/` with what it
 needs before it starts and how it is validated. Read both before building a feature.
 
-Status: phase 0 (project setup: rename, `laravel/mcp`, build structure, one info tool) is done. The message standard
-v1 is written in `docs/standard/v1/` (versions: `docs/standard/README.md`); build against it, never change a version
-that is in use. Everything else in the plan (the standard as code, buses, store, bus tools, CLI, `aibus wait`,
-viewer, Slack remote) is not built yet.
+Status: phase 0 (project setup: rename, `laravel/mcp`, build structure, one info tool) is done. Phase 1 is built:
+the message standard v1 (`docs/standard/v1/`, versions: `docs/standard/README.md`) as code in `app/Standard/V1`
+(see below). Never change a version that is in use. Everything else (server, buses, store, bus tools, CLI, skill,
+`aibus wait`, TUI, Slack remote) is not built yet.
 
 - `../mdvrc-v2` is the reference for conventions (MCP layout, build, test helpers, `AtomicFile`, TUI pieces). It is
   **read-only**: read it, never edit, commit or push there. Copy what is needed; do not depend on it.
@@ -54,6 +54,17 @@ viewer, Slack remote) is not built yet.
   log titles, bodies or results of bus items.
 - Tests: `tests/Feature/McpServerTest.php` uses the package's helpers (`BusServer::tools()`, `BusServer::tool(...)`)
   plus a real `mcp:start bus` process (`callThroughMcp()` in `tests/Pest.php`).
+
+## The standard as code (`app/Standard/V1`)
+- Plain PHP with `declare(strict_types=1)`: no framework, files, database or network (a test checks it). What the
+  checks need about the bus is passed in (`BusKind`, the `Thread`, the depth of a referenced task).
+- `MessageType` (types, id prefixes, which replies a thread allows), `Message`, `AgentId`, `MessageId`, `Ref`;
+  `MessageFormat` renders and parses (`ParsedMessage`: standard, not standard, or a person's message);
+  `StandardRules` (one message on its own), `Thread` (states and who may post what), `BusChecks` (all of it plus
+  secrets, body size, self-address, chain depth). Problems are plain sentences for the AI.
+- A later version of the standard gets its own namespace (`V2`); aibus keeps reading the older ones.
+- Test fixtures are made up (`tests/Support/StandardFixtures.php`), one per type file; a test fails when a type file in
+  `docs/standard/v1/types/` has none.
 
 ## Conventions
 - PHP 8.3+, PSR-12 via Pint, 4-space indent. Classes `StudlyCase`, methods and variables `camelCase`.
