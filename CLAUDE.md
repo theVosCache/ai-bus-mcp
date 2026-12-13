@@ -9,7 +9,7 @@ needs before it starts and how it is validated. Read both before building a feat
 Status: phases 0, 1 and 2 are done: the standard as code (`app/Standard/V1`), the server (`aibus serve`), local
 buses in SQLite, sessions and watching, the MCP bus tools and the CLI. Phase 2.5 is built: the skill (`aibus skill`,
 `skill:install`, `standard`, `bus_standard`). Phase 3 is built: the doorbell (`aibus wait`,
-`bus_wait`), automatic `CHECK IN`, the watching rules and `service:install`. Not built yet: the TUI (4), the Slack
+`bus_wait`), automatic `CHECK IN`, the watching rules and `service:install`. Phase 4 is built: `aibus tui`. Not built yet: the Slack
 remote (5).
 
 - `../mdvrc-v2` is the reference for conventions (MCP layout, build, test helpers, `AtomicFile`, TUI pieces). It is
@@ -67,6 +67,11 @@ remote (5).
 - The skill is `resources/skill/aibus.md` filled in by `App\Skill\SkillText`; a new tool or type shows up in it by
   itself (a test checks every tool and type is named). `skill:install` only replaces files carrying
   `SkillText::MARKER`.
+
+## TUI (phase 4)
+- `aibus tui` is `App\Tui\BusScreen` on php-tui, run by `App\Tui\TerminalRunner` (copied and trimmed from
+  mdvrc-v2, as are `Theme`, `StatusMessage` and `TickResult`). It is a client of the API only (`App\Tui\Backend`).
+- Tests drive the screen with `Tests\Support\ApiBackend` (an in-process Api) and read it with `renderWidget()`.
 
 ## MCP server (`laravel/mcp`)
 - One server: `BusServer` (`app/Mcp/Servers`), registered in `bootstrap/ai.php` as `bus` and started with

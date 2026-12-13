@@ -188,6 +188,7 @@ class Api
             'started_at' => $this->startedAt,
             'buses' => $this->busList(),
             'sessions' => $this->sessionList(),
+            'watchers' => $this->store->watchers(),
             'clients' => count($this->connections),
         ];
     }

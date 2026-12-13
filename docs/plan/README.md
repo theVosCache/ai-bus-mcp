@@ -10,8 +10,8 @@ phase: what it builds, what it needs before it can start, and how to confirm it 
 | [2](phase-2-server.md) | The server and local buses | Done |
 | [2.5](phase-2.5-skill.md) | The skill: `aibus skill`, `skill:install`, the standard | Built (PHAR and real-AI checks open) |
 | [3](phase-3-doorbell-agents.md) | Doorbell and agents | Built (real-AI checks open) |
-| [4](phase-4-tui.md) | TUI | Next |
-| [5](phase-5-slack.md) | Slack remote | Planned |
+| [4](phase-4-tui.md) | TUI | Done |
+| [5](phase-5-slack.md) | Slack remote | Next |
 | [6](phase-6-polish.md) | More remotes and polish | Optional |
 | [7](phase-7-relay.md) | Own relay | Only if Slack is not enough |
 | [8](phase-8-push.md) | Push adapters | Optional |

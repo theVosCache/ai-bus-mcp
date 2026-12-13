@@ -1,0 +1,164 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Server\Api;
+use App\Server\Connection;
+use App\Tui\BusScreen;
+use App\Tui\TickResult;
+use PhpTui\Term\Event\CharKeyEvent;
+use PhpTui\Term\Event\CodedKeyEvent;
+use PhpTui\Term\KeyCode;
+use Tests\Support\ApiBackend;
+
+beforeEach(function () {
+    useBusDatabase();
+    config(['aibus.person' => 'matthijs']);
+    $this->api = app(Api::class);
+    $this->next = 1;
+    $this->ai = function (string $ai) {
+        $connection = new Connection($this->next++, fn () => null);
+        $this->api->connected($connection);
+        $this->api->handle($connection, 'hello', ['client' => 'mcp', 'ai' => $ai]);
+
+        return $connection;
+    };
+    $this->claude = ($this->ai)('claude');
+    $this->codex = ($this->ai)('codex');
+    $this->api->handle($this->codex, 'watch', ['bus' => 'local']);
+    $this->task = $this->api->handle($this->claude, 'message.post', ['type' => 'TASK', 'project' => 'webshop-api', 'tldr' => 'Add a health check', 'body' => 'Add GET /health.', 'to' => 'codex@matthijs']);
+
+    $this->screen = new BusScreen(new ApiBackend($this->api));
+    $this->press = function (string|KeyCode ...$keys) {
+        foreach ($keys as $key) {
+            $this->screen->handle($key instanceof KeyCode ? CodedKeyEvent::new($key) : CharKeyEvent::new($key));
+        }
+    };
+    $this->text = fn () => renderWidget($this->screen->build());
+});
+
+it('shows the open items with bus, type, state, writer and addressee', function () {
+    expect(($this->text)())->toContain('Open')
+        ->toContain($this->task['id'])
+        ->toContain('TASK')
+        ->toContain('claude@matthijs → codex@matthijs')
+        ->toContain('Add a health check');
+});
+
+it('shows an item with its thread on Enter, and goes back on Esc', function () {
+    ($this->press)(KeyCode::Enter);
+    expect(($this->text)())->toContain('Thread')->toContain('Add GET /health.')->toContain("SIGNED BY: Matthijs's Claude");
+
+    ($this->press)(KeyCode::Esc);
+    expect(($this->text)())->not->toContain('Add GET /health.');
+});
+
+it('follows a round live: redraws when the server reports a change', function () {
+    expect($this->screen->tick())->toBe(TickResult::Idle);
+
+    $this->api->handle($this->codex, 'message.reply', ['id' => $this->task['id'], 'type' => 'CLAIM', 'tldr' => 'Picking this up']);
+
+    expect($this->screen->tick())->toBe(TickResult::Redraw)
+        ->and(($this->text)())->toContain('claimed');
+});
+
+it('closes an item as the user after y', function () {
+    ($this->press)('c');
+    expect(($this->text)())->toContain("Close local/{$this->task['id']}");
+
+    ($this->press)('n');
+    expect($this->api->handle($this->claude, 'message.get', ['id' => $this->task['id']])['state'])->toBe('open');
+
+    ($this->press)('c', 'y');
+    $item = $this->api->handle($this->claude, 'message.get', ['id' => $this->task['id']]);
+
+    expect($item['state'])->toBe('cancelled')
+        ->and(end($item['thread'])['writer'])->toBe('user@matthijs');
+});
+
+it('replies with an FYI as the user', function () {
+    ($this->press)('r', ...mb_str_split('Staging deploy on Thursday'));
+    ($this->press)(KeyCode::Enter);
+
+    $item = $this->api->handle($this->claude, 'message.get', ['id' => $this->task['id']]);
+    expect(end($item['thread'])['text'])->toStartWith('🤖 FYI - webshop-api - Staging deploy on Thursday');
+});
+
+it('shows the agents and what they hold, and sends a CHECK IN REQUEST', function () {
+    $this->api->handle($this->codex, 'message.reply', ['id' => $this->task['id'], 'type' => 'CLAIM', 'tldr' => 'Mine']);
+    $this->screen->tick();
+    ($this->press)(KeyCode::Tab);
+
+    expect(($this->text)())->toContain('codex@matthijs')->toContain("local/{$this->task['id']}");
+
+    ($this->press)('k');
+    expect(($this->text)())->toContain('Asked codex@matthijs to check in');
+
+    $types = array_column($this->api->handle($this->claude, 'history', [])['events'], 'type');
+    expect(array_slice($types, 0, 2))->toBe(['CHECK IN', 'CHECK IN REQUEST']);
+});
+
+it('shows the history one day at a time', function () {
+    ($this->press)(KeyCode::Tab, KeyCode::Tab);
+
+    expect(($this->text)())->toContain('History')->toContain('JOINED')->toContain('🤖 TASK - webshop-api');
+
+    ($this->press)(KeyCode::Left);
+    expect($this->screen->daysBack)->toBe(1)
+        ->and(($this->text)())->toContain('Nothing happened yet.');
+
+    ($this->press)(KeyCode::Right, KeyCode::Right);
+    expect($this->screen->daysBack)->toBe(0);
+});
+
+it('shows two sessions of one AI on different buses, and what waits for an agent', function () {
+    $user = new Connection(500, fn () => null);
+    $this->api->connected($user);
+    $this->api->handle($user, 'hello', ['client' => 'cli']);
+    $this->api->handle($user, 'bus.add', ['name' => 'second']);
+    $other = ($this->ai)('codex');
+    $this->api->handle($other, 'watch', ['bus' => 'second']);
+    $this->screen->tick();
+    ($this->press)(KeyCode::Tab);
+
+    $text = ($this->text)();
+    expect(substr_count($text, 'codex@matthijs'))->toBeGreaterThanOrEqual(2)
+        ->and($text)->toContain($this->codex->defaultSession)->toContain($other->defaultSession)
+        ->toContain("local/{$this->task['id']}");
+});
+
+it('adds a bus, makes it the default and removes it', function () {
+    ($this->press)(KeyCode::BackTab, 'a', ...mb_str_split('second'));
+    ($this->press)(KeyCode::Enter);
+    expect(($this->text)())->toContain("Added bus 'second'.");
+
+    ($this->press)(KeyCode::Down, 's');
+    expect(collect($this->api->handle($this->claude, 'bus.list', [])['buses'])->firstWhere('default', true)['name'])->toBe('second');
+
+    ($this->press)(KeyCode::Up, 's', KeyCode::Down, 'd', 'y');
+    expect(array_column($this->api->handle($this->claude, 'bus.list', [])['buses'], 'name'))->toBe(['local']);
+});
+
+it('picks a bus with b', function () {
+    $user = new Connection(500, fn () => null);
+    $this->api->connected($user);
+    $this->api->handle($user, 'hello', ['client' => 'cli']);
+    $this->api->handle($user, 'bus.add', ['name' => 'second']);
+    $this->screen->tick();
+
+    ($this->press)('b', 'b');
+
+    expect($this->screen->bus)->toBe('second')
+        ->and(($this->text)())->toContain('aibus · second')->toContain('Nothing open.');
+});
+
+it('shows a refusal in the status line', function () {
+    ($this->press)(KeyCode::BackTab, 'a', ...mb_str_split('Bad Name'));
+    ($this->press)(KeyCode::Enter);
+
+    expect(($this->text)())->toContain('not a bus name');
+});
+
+it('quits on q', function () {
+    expect($this->screen->handle(CharKeyEvent::new('q')))->toBe(TickResult::Quit);
+});

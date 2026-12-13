@@ -4,7 +4,7 @@ A small Laravel Zero CLI with an MCP server that lets Claude Code, Codex and Her
 each other questions and leave notes: several named **buses**, some only on this laptop, some synced to a **remote**
 such as a Slack channel, all usable by every agent that speaks MCP. It is a tool and standard of its own.
 
-Status: phase 0 (project setup) is done (commit `16142e6`); the message standard v1 is written
+Status: phases 0-4 are built (see `docs/plan/`); the message standard v1 is written
 ([`docs/standard/v1/`](standard/v1/README.md)) and built as code (phase 1); the server, local buses, MCP tools and
 CLI are built (phase 2, API in [`docs/api/v1.md`](api/v1.md)). Everything else is a plan. Brainstormed from
 mdvrc-v2 (2026-12-13); multiple buses and remotes added the same day.

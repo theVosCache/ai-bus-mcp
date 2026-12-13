@@ -4,6 +4,12 @@ use App\Bus\Storage\Database;
 use App\Client\ServerClient;
 use App\Server\Server;
 use Illuminate\Support\Facades\File;
+use PhpTui\Tui\Display\Area;
+use PhpTui\Tui\Display\Buffer;
+use PhpTui\Tui\Extension\Core\CoreExtension;
+use PhpTui\Tui\Widget\Widget;
+use PhpTui\Tui\Widget\WidgetRenderer\AggregateWidgetRenderer;
+use PhpTui\Tui\Widget\WidgetRenderer\NullWidgetRenderer;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
@@ -18,6 +24,19 @@ function useBusDatabase(): string
     Database::open();
 
     return $home;
+}
+
+/**
+ * Render a php-tui widget to plain text, the way the terminal would show it.
+ */
+function renderWidget(Widget $widget, int $width = 140, int $height = 30): string
+{
+    $area = Area::fromScalars(0, 0, $width, $height);
+    $buffer = Buffer::empty($area);
+    (new AggregateWidgetRenderer((new CoreExtension)->widgetRenderers()))
+        ->render(new NullWidgetRenderer, $widget, $buffer, $area);
+
+    return $buffer->toString();
 }
 
 /**
