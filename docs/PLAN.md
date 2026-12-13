@@ -344,7 +344,8 @@ How each agent uses it:
 
 ## CLI (for the user and for scripts)
 
-- `aibus serve` (the server), `aibus service:install` / `service:uninstall` (launchd), `aibus status`.
+- `aibus serve` (the server), `aibus serve:stop`, `aibus service:install` / `service:uninstall` (launchd),
+  `aibus status`.
 - `aibus tui`: the TUI (below).
 - For the user and scripts, as `user@<person>`: `aibus items [--bus=]`, `aibus show <bus>/<id>`,
   `aibus post --bus=<bus> --type=TASK --project=<name> [--to=<ai@user>] "TLDR"` (body from stdin), `aibus close

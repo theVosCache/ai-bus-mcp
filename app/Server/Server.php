@@ -94,6 +94,7 @@ final class Server
         $this->loop->addPeriodicTimer(86400, fn () => $this->store->prune((int) config('aibus.retention_days')));
 
         $this->api->useTimers(new LoopTimers($this->loop));
+        $this->api->onStop(fn () => $this->stop());
 
         foreach ($this->timers as $timer) {
             $timer($this->loop);

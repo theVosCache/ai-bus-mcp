@@ -10,6 +10,7 @@ use App\Bus\BusStore;
 use App\Bus\Draft;
 use App\Bus\Posted;
 use App\Standard\V1\AgentId;
+use Closure;
 use Illuminate\Support\Str;
 
 /**
@@ -31,6 +32,9 @@ class Api
     private readonly string $startedAt;
 
     private Timers $timers;
+
+    /** @var (Closure(): void)|null what stops the server (set by the server) */
+    private ?Closure $stopServer = null;
 
     /** @var array<int, array{session: string, deferred: Deferred}> long-polls waiting for something new */
     private array $waits = [];
@@ -58,6 +62,14 @@ class Api
     /**
      * The timers for long-poll timeouts and the watching rules (checked every minute).
      */
+    /**
+     * @param  Closure(): void  $stop  called after the answer to `server.stop` is sent
+     */
+    public function onStop(Closure $stop): void
+    {
+        $this->stopServer = $stop;
+    }
+
     public function useTimers(Timers $timers): void
     {
         $this->timers = $timers;
@@ -113,6 +125,7 @@ class Api
             'history' => ['events' => $this->store->history(isset($params['bus']) ? $this->buses->resolve((string) $params['bus']) : null, (int) ($params['limit'] ?? 100))],
             'subscribe' => $this->subscribe($connection, $params),
             'wait' => $this->wait($params),
+            'server.stop' => $this->stop($connection),
             default => $this->extra($connection, $method, $params),
         };
     }
@@ -461,6 +474,25 @@ class Api
                 $wait['deferred']->resolve($this->doorbell($session, $new));
             }
         }
+    }
+
+    /**
+     * Stops the server. Sessions are not ended: their agents still count as watching and their clients resume them
+     * when the server runs again.
+     *
+     * @return array<string, mixed>
+     */
+    private function stop(Connection $connection): array
+    {
+        if ($connection->isAi() || $connection->kind === 'wait') {
+            throw BusException::refused('Only the user stops the server (aibus serve:stop).');
+        }
+
+        if ($this->stopServer !== null) {
+            $this->timers->after(0.1, $this->stopServer);
+        }
+
+        return ['stopping' => true, 'pid' => getmypid()];
     }
 
     /**
