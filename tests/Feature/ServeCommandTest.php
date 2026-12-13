@@ -15,7 +15,8 @@ it('serves the API on a socket only this user can use', function () {
 
     expect(fileperms(Server::socketPath()) & 0077)->toBe(0)
         ->and(substr(sprintf('%o', fileperms(config('aibus.home').'/aibus.sqlite')), -4))->toBe('0600')
-        ->and(serverClient()->call('bus.list')['buses'][0]['name'])->toBe('local');
+        ->and(serverClient()->call('bus.list')['buses'][0]['name'])->toBe('local')
+        ->and(config('aibus.home').'/standard/v1/README.md')->toBeFile();
 });
 
 it('refuses a second server for the same home folder', function () {

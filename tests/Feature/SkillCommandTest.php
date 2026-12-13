@@ -1,0 +1,45 @@
+<?php
+
+use App\Mcp\Servers\BusServer;
+use App\Skill\SkillText;
+use App\Standard\V1\MessageType;
+use Laravel\Mcp\Server\Attributes\Name;
+use Laravel\Mcp\Server\Transport\FakeTransporter;
+
+it('names every MCP tool and every message type of the standard', function () {
+    $this->artisan('skill')->assertExitCode(0);
+    $skill = app(SkillText::class)->render();
+
+    $tools = (fn () => $this->tools)->call(app()->make(BusServer::class, ['transport' => new FakeTransporter]));
+    foreach ($tools as $tool) {
+        $name = (new ReflectionClass($tool))->getAttributes(Name::class)[0]->newInstance()->value;
+        expect($skill)->toContain("`{$name}`");
+    }
+
+    foreach (MessageType::cases() as $type) {
+        if ($type->isConcept()) {
+            continue;
+        }
+        expect($skill)->toContain("`{$type->value}`");
+    }
+
+    expect($skill)->not->toContain('{{')->not->toContain('](');
+});
+
+it('covers every type file of the shipped standard', function () {
+    $skill = app(SkillText::class)->render();
+
+    foreach (glob(base_path('resources/standard/v1/types/*.md')) as $file) {
+        if (basename($file) === 'failed.md') {
+            continue;
+        }
+        expect($skill)->toContain('`'.strtoupper(str_replace('-', ' ', basename($file, '.md'))).'`');
+    }
+});
+
+it('ships the standard as it is written in docs', function () {
+    $shipped = collect(File::allFiles(base_path('resources/standard/v1')))->mapWithKeys(fn ($file) => [$file->getRelativePathname() => $file->getContents()]);
+    $written = collect(File::allFiles(base_path('docs/standard/v1')))->mapWithKeys(fn ($file) => [$file->getRelativePathname() => $file->getContents()]);
+
+    expect($shipped->sortKeys()->all())->toBe($written->sortKeys()->all());
+});

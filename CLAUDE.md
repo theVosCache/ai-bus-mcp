@@ -7,8 +7,9 @@ to a remote such as a Slack channel. The design is `docs/PLAN.md`; each phase is
 needs before it starts and how it is validated. Read both before building a feature.
 
 Status: phases 0, 1 and 2 are done: the standard as code (`app/Standard/V1`), the server (`aibus serve`), local
-buses in SQLite, sessions and watching, the MCP bus tools and the CLI. Not built yet: the skill (2.5), `aibus wait`
-and the agents (3), the TUI (4), the Slack remote (5).
+buses in SQLite, sessions and watching, the MCP bus tools and the CLI. Phase 2.5 is built: the skill (`aibus skill`,
+`skill:install`, `standard`, `bus_standard`). Not built yet: `aibus wait` and the agents (3), the TUI (4), the Slack
+remote (5).
 
 - `../mdvrc-v2` is the reference for conventions (MCP layout, build, test helpers, `AtomicFile`, TUI pieces). It is
   **read-only**: read it, never edit, commit or push there. Copy what is needed; do not depend on it.
@@ -54,6 +55,15 @@ and the agents (3), the TUI (4), the Slack remote (5).
   inboxes and seen marks, and watching. Sessions live only in the server's memory (`Api`).
 - Tests: `useBusDatabase()` for the store and the API in-process; `startServer()` / `serverClient()` for a real
   `aibus serve`; `Tests\Support\McpProcess` for a real `mcp:start bus` session kept open.
+
+## Skill and standard files (phase 2.5)
+- `resources/` ships inside the PHAR (`box.json`); `docs/` never does. The standard aibus ships is
+  `resources/standard/v1/`, a copy of `docs/standard/v1/`: change both together (a test compares them).
+- Two disks (`App\Support\Disks`): `internal` (resources/, only read) and `home` (the home folder). The standard is
+  copied to `<home>/standard/v1/` on `serve` and `skill:install`.
+- The skill is `resources/skill/aibus.md` filled in by `App\Skill\SkillText`; a new tool or type shows up in it by
+  itself (a test checks every tool and type is named). `skill:install` only replaces files carrying
+  `SkillText::MARKER`.
 
 ## MCP server (`laravel/mcp`)
 - One server: `BusServer` (`app/Mcp/Servers`), registered in `bootstrap/ai.php` as `bus` and started with

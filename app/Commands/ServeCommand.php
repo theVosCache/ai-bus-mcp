@@ -6,6 +6,7 @@ namespace App\Commands;
 
 use App\Bus\Storage\Database;
 use App\Server\Server;
+use App\Skill\StandardCopy;
 use LaravelZero\Framework\Commands\Command;
 use RuntimeException;
 
@@ -18,6 +19,7 @@ class ServeCommand extends Command
     public function handle(): int
     {
         Database::open();
+        StandardCopy::sync();
         $server = app(Server::class);
 
         try {

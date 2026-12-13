@@ -27,6 +27,21 @@ return [
     'retention_days' => (int) env('AIBUS_RETENTION_DAYS', 30),
 
     /*
+     * The user's own home folder, where the AIs keep their settings and skills.
+     */
+    'user_home' => $home ?: storage_path(),
+
+    /*
+     * Where each AI reads skills, relative to the user's home folder (aibus skill:install). Claude Code reads
+     * ~/.claude/skills/<name>/SKILL.md; the Codex and Hermes places are to be checked against the installed versions.
+     */
+    'skills' => [
+        'claude' => '.claude/skills/aibus/SKILL.md',
+        'codex' => '.codex/skills/aibus/SKILL.md',
+        'hermes' => '.hermes/skills/aibus/SKILL.md',
+    ],
+
+    /*
      * Which AI an MCP client is, by the name it sends in the MCP handshake (clientInfo.name). An unknown client is
      * refused until it is added here.
      */

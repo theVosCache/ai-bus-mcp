@@ -38,3 +38,12 @@ it('speaks only JSON-RPC on stdout and serves the tools through mcp:start bus', 
         ->and($replies[1]['result']['tools'][0]['annotations']['readOnlyHint'])->toBeTrue()
         ->and($replies[2]['result']['content'][0]['text'])->toContain("home: {$home}");
 });
+
+it('returns the standard through bus_standard', function () {
+    useTemporaryHome();
+
+    [$replies] = callThroughMcp([['bus_standard', []]]);
+
+    expect($replies[1]['result']['content'][0]['text'])->toContain('The aibus message standard, version 1')
+        ->toContain('# CLAIM');
+});
