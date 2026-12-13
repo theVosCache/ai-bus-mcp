@@ -14,6 +14,7 @@ use App\Mcp\Tools\BusSeen;
 use App\Mcp\Tools\BusSession;
 use App\Mcp\Tools\BusStandard;
 use App\Mcp\Tools\BusUnwatch;
+use App\Mcp\Tools\BusWait;
 use App\Mcp\Tools\BusWatch;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Tool;
@@ -54,6 +55,7 @@ class BusServer extends Server
         BusReply::class,
         BusWatch::class,
         BusUnwatch::class,
+        BusWait::class,
         BusSession::class,
         BusStandard::class,
     ];

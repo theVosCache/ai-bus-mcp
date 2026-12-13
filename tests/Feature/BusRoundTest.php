@@ -56,6 +56,18 @@ it('refuses a second Claude session on the same bus and allows it on another', f
         ->and($second->tool('bus_watch', ['bus' => 'second'])['joined'])->toBeTrue();
 });
 
+it('waits with bus_wait and returns ids only', function () {
+    $claude = aiSession('claude-code');
+    $codex = aiSession('codex-mcp-client');
+    $codex->tool('bus_watch', ['bus' => 'local']);
+
+    expect($codex->tool('bus_wait', ['seconds' => 1]))->toBe(['agent' => 'codex@matthijs', 'new' => []]);
+
+    $task = $claude->tool('bus_post', ['type' => 'TASK', 'project' => 'webshop-api', 'tldr' => 'Add a health check', 'body' => 'Do it.', 'to' => 'codex@matthijs']);
+
+    expect($codex->tool('bus_wait', ['seconds' => 5]))->toBe(['agent' => 'codex@matthijs', 'new' => [['bus' => 'local', 'id' => $task['id']]]]);
+});
+
 it('refuses an unknown MCP client', function () {
     expect(aiSession('some-editor')->tool('bus_inbox')['error'])->toContain("does not know the MCP client 'some-editor'");
 });

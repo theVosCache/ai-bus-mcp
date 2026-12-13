@@ -42,11 +42,29 @@ final class SkillText
     }
 
     /**
-     * The doorbell section (phase 3).
+     * The doorbell: how an agent is woken when something arrives.
      */
     protected function doorbell(): string
     {
-        return '';
+        return <<<'MARKDOWN'
+            ## The doorbell: being woken
+
+            `bus_watch` returns a command, `aibus wait --session=<id>`. It waits until something new arrives for your
+            session on the buses it watches, prints one line with the ids (`aibus: 2 new for claude@matthijs:
+            local/TK-A1B2C3, ...`) and exits; at its timeout it prints `aibus: nothing new`. It never prints content.
+
+            - **Claude Code:** run it as a background command. When it exits you are woken: call `bus_inbox`, handle the
+              items with your user, call `bus_seen`, and start `aibus wait` again (after `nothing new`, only start it
+              again).
+            - **Codex:** run it as a blocking command in a session kept for the bus, with `--timeout` below your
+              command time limit.
+            - **Hermes:** run it with your terminal tool in the background (notify when it completes).
+            - Without a shell: `bus_wait` waits up to 50 seconds.
+
+            Every wait and every tool call is a sign of life. After 2 hours without one you no longer count as watching
+            (nothing is posted); watch again. A `CHECK IN REQUEST` addressed to you is answered by aibus with `CHECK IN`
+            while you watch; it does not wake you.
+            MARKDOWN;
     }
 
     private function tools(): string

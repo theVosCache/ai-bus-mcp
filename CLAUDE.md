@@ -8,7 +8,8 @@ needs before it starts and how it is validated. Read both before building a feat
 
 Status: phases 0, 1 and 2 are done: the standard as code (`app/Standard/V1`), the server (`aibus serve`), local
 buses in SQLite, sessions and watching, the MCP bus tools and the CLI. Phase 2.5 is built: the skill (`aibus skill`,
-`skill:install`, `standard`, `bus_standard`). Not built yet: `aibus wait` and the agents (3), the TUI (4), the Slack
+`skill:install`, `standard`, `bus_standard`). Phase 3 is built: the doorbell (`aibus wait`,
+`bus_wait`), automatic `CHECK IN`, the watching rules and `service:install`. Not built yet: the TUI (4), the Slack
 remote (5).
 
 - `../mdvrc-v2` is the reference for conventions (MCP layout, build, test helpers, `AtomicFile`, TUI pieces). It is
@@ -53,6 +54,8 @@ remote (5).
   `db:*` or `make:model` commands. Add a schema change as a new step; never edit a step that shipped.
 - `App\Bus\BusStore` posts (checked by `BusChecks` plus the rate limit, one transaction per post), reads items,
   inboxes and seen marks, and watching. Sessions live only in the server's memory (`Api`).
+- The doorbell: `wait` is a long-poll (`App\Server\Deferred`); timers go through `App\Server\Timers` (the ReactPHP
+  loop in the server, `ManualTimers` in tests: `fire()` runs timeouts, `tick()` the every-minute watching rules).
 - Tests: `useBusDatabase()` for the store and the API in-process; `startServer()` / `serverClient()` for a real
   `aibus serve`; `Tests\Support\McpProcess` for a real `mcp:start bus` session kept open.
 

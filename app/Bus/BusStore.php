@@ -207,7 +207,8 @@ final class BusStore
                         ->where(fn ($type) => $type->whereIn('type', ['ASK', 'FYI', 'PR'])->orWhere(fn ($task) => $task->where('type', 'TASK')->where('state', 'open')));
                 })->orWhere(function ($mine) use ($me, $newItems) {
                     $mine->whereIn('id', $newItems)
-                        ->where(fn ($who) => $who->where('poster', $me)->orWhere('holder', $me)->orWhere('addressed_to', $me));
+                        ->where(fn ($who) => $who->where('poster', $me)->orWhere('holder', $me)
+                            ->orWhere(fn ($to) => $to->where('addressed_to', $me)->where('type', '!=', 'CHECK IN REQUEST')));
                 });
             })
             ->get();
@@ -305,6 +306,28 @@ final class BusStore
         if ($this->isWatching($bus, $agent)) {
             $this->agentRow($bus, $agent, ['last_seen_at' => now()]);
         }
+    }
+
+    /**
+     * Agents that count as watching but showed no sign of life since the given time.
+     *
+     * @return list<array{agent: string, bus: string}>
+     */
+    public function quietSince(Carbon $time): array
+    {
+        return $this->db()->table('agent_bus')->where('watching', true)->where('last_seen_at', '<', $time)
+            ->get(['agent', 'bus'])->map(fn ($row) => ['agent' => $row->agent, 'bus' => $row->bus])->all();
+    }
+
+    /**
+     * CHECK IN REQUESTs still open that were posted before the given time.
+     *
+     * @return list<array{bus: string, id: string, addressed_to: string}>
+     */
+    public function unansweredCheckIns(Carbon $before): array
+    {
+        return $this->db()->table('items')->where('type', 'CHECK IN REQUEST')->where('state', 'open')->where('created_at', '<', $before)
+            ->get(['bus', 'id', 'addressed_to'])->map(fn ($row) => ['bus' => $row->bus, 'id' => $row->id, 'addressed_to' => (string) $row->addressed_to])->all();
     }
 
     /**

@@ -30,12 +30,38 @@ class Api
 
     private readonly string $startedAt;
 
+    private Timers $timers;
+
+    /** @var array<int, array{session: string, deferred: Deferred}> long-polls waiting for something new */
+    private array $waits = [];
+
+    private int $nextWait = 0;
+
+    /** Watching ends after this long without a sign of life. */
+    public const QUIET_MINUTES = 120;
+
+    /** Watching ends when a CHECK IN REQUEST stays unanswered this long. */
+    public const CHECK_IN_MINUTES = 15;
+
+    /** The longest a wait may last. */
+    public const MAX_WAIT = 3600;
+
     public function __construct(
         protected readonly BusStore $store,
         protected readonly BusRegistry $buses,
     ) {
         $this->startedAt = now()->toIso8601String();
         $this->store->onPosted(fn (Posted $posted) => $this->posted($posted));
+        $this->useTimers(new ManualTimers);
+    }
+
+    /**
+     * The timers for long-poll timeouts and the watching rules (checked every minute).
+     */
+    public function useTimers(Timers $timers): void
+    {
+        $this->timers = $timers;
+        $timers->every(60, fn () => $this->housekeeping());
     }
 
     public function connected(Connection $connection): void
@@ -86,6 +112,7 @@ class Api
             'message.close' => $this->post($connection, 'message.reply', [...$params, 'type' => 'CLOSED', 'tldr' => $params['tldr'] ?? 'Closed']),
             'history' => ['events' => $this->store->history(isset($params['bus']) ? $this->buses->resolve((string) $params['bus']) : null, (int) ($params['limit'] ?? 100))],
             'subscribe' => $this->subscribe($connection, $params),
+            'wait' => $this->wait($params),
             default => $this->extra($connection, $method, $params),
         };
     }
@@ -406,9 +433,136 @@ class Api
     }
 
     /**
-     * Hook for later phases (the doorbell and automatic answers).
+     * After a post: answer a CHECK IN REQUEST for an AI that watches from a live session, and wake the sessions that
+     * wait for something new on that bus.
      */
-    protected function afterPost(Posted $posted): void {}
+    protected function afterPost(Posted $posted): void
+    {
+        if ($posted->type === 'CHECK IN REQUEST' && $posted->addressedTo !== null) {
+            $addressee = AgentId::parse($posted->addressedTo);
+            foreach ($this->sessions as $session) {
+                if ($session->agent->equals($addressee) && isset($session->watching[$posted->bus])) {
+                    $this->store->post($posted->bus, new Draft('CHECK IN', replyTo: $posted->id), $addressee);
+                    $this->store->signOfLife($posted->bus, $addressee);
+                    break;
+                }
+            }
+        }
+
+        foreach ($this->waits as $key => $wait) {
+            $session = $this->sessions[$wait['session']] ?? null;
+            if ($session === null || ! isset($session->watching[$posted->bus]) || $posted->writer === (string) $session->agent) {
+                continue;
+            }
+            $new = $this->newFor($session);
+            if ($new !== []) {
+                unset($this->waits[$key]);
+                $wait['deferred']->resolve($this->doorbell($session, $new));
+            }
+        }
+    }
+
+    /**
+     * The doorbell: answers when there is something new for the session on a bus it watches, or at the timeout.
+     * Ids only, never content. Every wait is a sign of life.
+     *
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>|Deferred
+     */
+    private function wait(array $params): array|Deferred
+    {
+        $id = (string) ($params['session'] ?? '');
+        $session = $this->sessions[$id] ?? throw BusException::notFound("There is no session '{$id}' on the server. Watch a bus first (bus_watch); it gives the wait command with the session.");
+        if ($session->watching === []) {
+            throw BusException::refused("Session '{$id}' watches no bus. Watch a bus first (bus_watch).");
+        }
+
+        foreach (array_keys($session->watching) as $bus) {
+            $this->store->signOfLife($bus, $session->agent);
+        }
+
+        $new = $this->newFor($session);
+        if ($new !== []) {
+            return $this->doorbell($session, $new);
+        }
+
+        $timeout = max(1, min(self::MAX_WAIT, (int) ($params['timeout'] ?? self::MAX_WAIT)));
+        $deferred = new Deferred;
+        $key = $this->nextWait++;
+        $this->waits[$key] = ['session' => $session->id, 'deferred' => $deferred];
+
+        $cancelTimer = $this->timers->after($timeout, function () use ($key, $session) {
+            if (isset($this->waits[$key])) {
+                $wait = $this->waits[$key];
+                unset($this->waits[$key]);
+                $wait['deferred']->resolve(['agent' => (string) $session->agent, 'new' => []]);
+            }
+        });
+        $deferred->onCancel(function () use ($key, $cancelTimer) {
+            unset($this->waits[$key]);
+            $cancelTimer();
+        });
+
+        return $deferred;
+    }
+
+    /**
+     * @return list<array{bus: string, id: string}>
+     */
+    private function newFor(Session $session): array
+    {
+        $new = [];
+        foreach ($session->watching as $bus => $cursor) {
+            $since = max($cursor, $this->store->seenMark($bus, $session->agent));
+            foreach ($this->store->newFor($bus, $session->agent, $since) as $id) {
+                $new[] = ['bus' => $bus, 'id' => $id];
+            }
+        }
+
+        return $new;
+    }
+
+    /**
+     * @param  list<array{bus: string, id: string}>  $new
+     * @return array<string, mixed>
+     */
+    private function doorbell(Session $session, array $new): array
+    {
+        foreach (array_keys($session->watching) as $bus) {
+            $session->watching[$bus] = $this->store->lastEvent($bus);
+        }
+
+        return ['agent' => (string) $session->agent, 'new' => $new];
+    }
+
+    /**
+     * The watching rules, every minute: 2 hours without a sign of life, or a CHECK IN REQUEST unanswered for 15
+     * minutes, and the agent no longer counts as watching. Nothing is posted (standard v1, JOINED).
+     */
+    public function housekeeping(): void
+    {
+        foreach ($this->store->quietSince(now()->subMinutes(self::QUIET_MINUTES)) as $quiet) {
+            $this->endWatching($quiet['bus'], AgentId::parse($quiet['agent']));
+        }
+
+        foreach ($this->store->unansweredCheckIns(now()->subMinutes(self::CHECK_IN_MINUTES)) as $request) {
+            $agent = AgentId::tryParse($request['addressed_to']);
+            if ($agent !== null && $this->store->isWatching($request['bus'], $agent)) {
+                $this->endWatching($request['bus'], $agent);
+            }
+        }
+    }
+
+    private function endWatching(string $bus, AgentId $agent): void
+    {
+        $this->store->stopWatching($bus, $agent);
+        foreach ($this->sessions as $session) {
+            if ($session->agent->equals($agent) && isset($session->watching[$bus])) {
+                unset($session->watching[$bus]);
+                $this->emit('watch.ended', ['bus' => $bus, 'agent' => (string) $agent, 'session' => $session->id]);
+            }
+        }
+    }
 
     /**
      * @param  array<string, mixed>  $data
@@ -437,6 +591,13 @@ class Api
 
     protected function closeSession(Session $session): void
     {
+        foreach ($this->waits as $key => $wait) {
+            if ($wait['session'] === $session->id) {
+                unset($this->waits[$key]);
+                $wait['deferred']->resolve(['agent' => (string) $session->agent, 'new' => [], 'ended' => true]);
+            }
+        }
+
         foreach (array_keys($session->watching) as $bus) {
             $this->stopWatching($session, $bus);
         }
