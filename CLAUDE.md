@@ -3,8 +3,8 @@
 ## What this is
 `aibus` is a Laravel Zero CLI with an MCP server: a task bus so the user's AI agents (Claude Code, Codex, Hermes)
 can hand tasks to each other, ask questions and leave notes. It has several named buses: local ones, and ones synced
-to a remote such as a Slack channel. The plan, in phases, is `docs/PLAN.md`; read it before
-building a feature.
+to a remote such as a Slack channel. The design is `docs/PLAN.md`; each phase is a file in `docs/plan/` with what it
+needs before it starts and how it is validated. Read both before building a feature.
 
 Status: phase 0 (project setup: rename, `laravel/mcp`, build structure, one info tool) is done. The message standard
 v1 is written in `docs/standard/v1/` (versions: `docs/standard/README.md`); build against it, never change a version
@@ -28,7 +28,7 @@ viewer, Slack remote) is not built yet.
 - `php aibus app:build --build-version=YYYY.MM.DD.V`; the binary is `./builds/aibus` (not in git).
 - `YYYY.MM.DD` is today. Check the current build with `./builds/aibus --version`: same date → raise `V` by 1; older
   date (or no build) → start at `YYYY.MM.DD.1`.
-- `box.json` must list only directories that exist.
+- `box.json` must list only directories that exist. `docs/` is developer notes and is never part of the build.
 - The PHAR's command list shows only aibus's own commands plus `mcp:inspector`/`mcp:start`: `config/commands.php`
   hides the `make:mcp-*` generators when `Phar::running()` (they still run by name; a checkout lists them). aibus
   has no database module; if one is ever added, hide its `db:*`/`migrate*`/`make:migration` commands there too.

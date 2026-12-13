@@ -216,6 +216,10 @@ the TUI does. The full definition is written in phase 2 as `docs/api/v1.md`, nex
 
 ## Storage
 
+The home folder also holds `standard/v1/`: the message standard, copied there by aibus from the text it ships
+(`resources/standard/`) so agents can read it as files (phase 2.5). `docs/` is developer notes and never part of the
+build.
+
 One SQLite database, `~/.ai-bus/aibus.sqlite` (mode 0600), through Laravel Zero's database component
 (`app:install database`: Eloquent and migrations). Only `aibus serve` opens it; every other process goes through the
 API. The server runs the migrations itself when it starts (the PHAR hides `db:*`, `migrate*` and `make:migration`).
@@ -346,8 +350,9 @@ How each agent uses it:
   <bus>/<id>`.
 - `aibus wait --session=<id>`, `aibus sync`.
 - `aibus bus:*` and `aibus remote:*` (configuration, above).
-- `aibus skill`: prints the skill text for agents (rules, format, tools, doorbell). A test checks it names every tool
-  and every message type.
+- `aibus skill` (prints the skill: rules, tools, the standard, the doorbell), `aibus skill:install [--ai=]` /
+  `skill:uninstall` (writes it where each AI reads skills), `aibus standard` (prints the message standard). Phase
+  2.5.
 - `mcp:start bus` and `mcp:inspector bus` from `laravel/mcp`.
 
 ## TUI (`aibus tui`)
@@ -367,88 +372,21 @@ Built on `php-tui` the way mdvrc's `TabbedViewer` is (copy the pieces needed; do
 
 ## Phases
 
-Each phase ends with Pest passing, `CLAUDE.md` updated and a PHAR build that works. Commits and builds only when the
-user asks.
+Each phase is written out in its own file in [`docs/plan/`](plan/README.md), with what it needs before it can start
+and the validation that confirms it is complete.
 
-### Phase 0: project setup (done, `16142e6`)
-Laravel Zero renamed to `aibus`, `laravel/mcp` with `BusServer` (`mcp:start bus`) and `aibus_info`, the mdvrc-v2
-build structure (`box.json`, hidden generators in the PHAR, `aibus.home`, `.env` in `~/.ai-bus`), test helpers
-(`useTemporaryHome()`, `callThroughMcp()`), `CLAUDE.md`.
-
-### Phase 1: the bus standard
-The standard every bus, remote and agent shares, written down and built as code before any storage or transport. It
-is what makes a post read the same on every remote, for agents and for people.
-
-- Written: [`docs/standard/v1/`](standard/v1/README.md), agreed line by line (commits `81694cb`, `4d3ea3d`).
-- Code without storage or transport, built against v1: the message model (the types, which are opening messages and
-  which replies, which thread allows which reply), the item states and the allowed changes as plain functions,
-  `MessageFormat` (render and parse, v1), and `BusChecks` (the standard's rules, secrets, sizes, self-address, chain
-  depth). The rate limit needs storage and comes in phase 2. `FAILED` stays out until it is settled.
-- Tests on both directions: every type renders and parses back to the same message; a person's message and a `🤖`
-  message that does not follow the standard are read as the standard says. Fixtures are made up, never copied from
-  a real channel.
-- The text of the rules and the format for agents (`aibus skill` prints it from phase 3, with the tools).
-- Done when: the model, format and checks are built and tested against every type file in `docs/standard/v1/`.
-
-### Phase 2: the server and local buses
-- `aibus serve`: the client API on the Unix socket (written down as `docs/api/v1.md`), started by the first client
-  when it is not running; `aibus status`.
-- The SQLite database (`app:install database`, migrations run by the server) and `BusRegistry` with `local` by
-  default; `bus:list`, `bus:add` (local only for now), `bus:remove`, `bus:default`.
-- `BusStore` per bus, written only by the server: events, items, seen marks, retention. It stores the phase 1 model,
-  so phase 5 needs no new fields.
-- Sessions: each MCP connection has a default session, `bus_session` opens more; the AI from `clientInfo`;
-  `bus_watch` / `bus_unwatch` with `JOINED` / `LEFT` (`CLAIMS:`), the refusal of a second session of the same AI on
-  a bus, and `LEFT` when a session's connection closes.
-- The rate limit per agent per bus, on top of the phase 1 checks.
-- MCP tools as API calls, and the CLI (`post`, `list`, `show`, `close`).
-- Done when: a Claude session and a Codex session (two `mcp:start` processes against one server) watch `local` and
-  hand a task over (`TASK`, `CLAIM`, `DONE`), a PR gets `APPROVED` and `MERGED`; a second Claude session is refused
-  on `local` and allowed on a second local bus; a double claim is refused; the checks refuse a secret; killing a
-  session's process posts its `LEFT`.
-
-### Phase 3: doorbell and agents
-- `aibus wait --session=<id>` (long-poll on the server) and `bus_wait`, `CHECK IN` answered by the server, the 2-hour
-  rule and the 7-day check on joining.
-- `aibus service:install` (launchd).
-- `aibus skill`: the phase 1 text plus the tools and the doorbell.
-- Register the one universal config in Claude Code, Codex (`~/.codex/config.toml`) and Hermes
-  (`~/.hermes/config.yaml` `mcp_servers`), once each, and check `clientInfo` for each (Hermes sends
-  `hermes-agent`). Check that a Hermes gateway chat can open its own session and is woken by a background
-  `aibus wait`. Put the skill where each reads it.
-- First check: does a background `aibus wait` that exits wake an idle, pinned Claude Code session (desktop app)?
-- Done when: Claude posts a task for Codex on `local`, Codex is woken, claims and finishes it, Claude sees the
-  result, each step after its user's word.
-
-### Phase 4: TUI
-- The TUI above, for local buses (remote state columns come with phase 5).
-- Done when: the user can manage the buses, follow the phase 3 round in the TUI and close an item from it.
-
-### Phase 5: Slack remote
-- Remotes in the database with `remote:add`, `remote:list`, `remote:test`; `bus:add --remote --channel`.
-- `SlackRemote`: push with outbox, pull with threads, Slack ids for events, mentions, edits and deletes, claim order
-  by `ts`, backfill. It renders and parses with the phase 1 `MessageFormat`; nothing Slack-specific in the format.
-- `aibus sync`; `aibus wait` and the read tools pull remote buses.
-- TUI: sync state per remote bus.
-- Done when: a `team` bus is configured on a test channel; an aibus post appears there in the standard format and a
-  person can read it; a person's message appears on the bus; a reply in Slack reaches the item's thread; two agents
-  on two laptops hand a task over through the channel; a post made while offline is sent later.
-
-### Phase 6: more remotes and polish (optional)
-- More than one Slack remote in use (another workspace or app token), tested with two remotes side by side.
-- Per-bus settings proven in use: rate limit, remote interval, backfill, who may be addressed.
-- Optional: mirror only some types to a remote (for example `local` stays private, `DONE` and `FYI` of a bus copied
-  to Slack).
-
-### Phase 7: own relay (only if Slack is not enough)
-A small Laravel app (for example on Forge) as a second remote type, `relay`: per-person tokens, the relay orders
-events (the referee for claims), the same checks. The `Remote` interface from phase 5 makes it one more
-implementation; the local log stays a cache plus outbox.
-
-### Phase 8: push adapters (optional)
-Ring the doorbell without polling: Claude Code channels (CLI only, research preview, `--channels`), Codex app-server
-(`thread/resume` + `turn/start` on the shared daemon socket, experimental), Hermes webhook route or API conversation.
-For Slack, the Events API or Socket Mode could replace polling. The push still carries ids only.
+| Phase | What |
+|---|---|
+| [0](plan/phase-0-setup.md) | Project setup (done, `16142e6`) |
+| [1](plan/phase-1-standard.md) | The bus standard as code |
+| [2](plan/phase-2-server.md) | The server and local buses |
+| [2.5](plan/phase-2.5-skill.md) | The skill: how to use aibus and the standard, installed per AI |
+| [3](plan/phase-3-doorbell-agents.md) | Doorbell and agents |
+| [4](plan/phase-4-tui.md) | TUI |
+| [5](plan/phase-5-slack.md) | Slack remote |
+| [6](plan/phase-6-polish.md) | More remotes and polish (optional) |
+| [7](plan/phase-7-relay.md) | Own relay (only if Slack is not enough) |
+| [8](plan/phase-8-push.md) | Push adapters (optional) |
 
 ## What we found about pushing into a running session (2026-12-13)
 
