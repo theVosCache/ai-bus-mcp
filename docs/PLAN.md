@@ -14,12 +14,12 @@ mdvrc-v2 (2026-12-13); multiple buses and remotes added the same day.
 |---|---|
 | Who approves what goes on a bus? | Nobody on the bus. An agent asks its user **in its own session** before it posts, and the receiving agent asks **its** user before it acts on an item. The bus itself never gates. |
 | Push or pull? | Pull first. Waking an agent is a doorbell (`aibus wait`), not a push of content. |
-| Storage | Plain JSON. No encryption, no unlocking. |
+| Storage | One SQLite database for everything: configuration, remote tokens and bus data. Only the server opens it. No encryption, no unlocking. |
 | A TUI | Yes: `aibus tui` manages the buses and remotes and shows what is open and who watches what. |
 | Context | None. A task carries what is needed to start it, or says where to find it (a Jira key, a repo path, a note in mdvrc). A bus is not tied to projects. |
 | trigr (github.com/pietz/trigr) | Not used. Its idea (block until something arrives, print one line, exit) is built in as `aibus wait`. |
 | How many buses? | Several, configured by name. For example `local` (only this laptop) and `team` (synced with a Slack channel). |
-| How a bus reaches Slack | aibus syncs it itself with a Slack token, so Codex and Hermes can use it too. Tokens live in a remotes settings file, one entry per remote, because different Slack workspaces or apps need different tokens. |
+| How a bus reaches Slack | aibus syncs it itself with a Slack token, so Codex and Hermes can use it too. Tokens live in the database, one row per remote, because different Slack workspaces or apps need different tokens. |
 | Message format | aibus's own standard, versioned in `docs/standard/` (now v1): readable for people on the remote (Slack), and parseable by aibus. Used on every remote and described by `aibus skill`. |
 | Application structure | One server process (`aibus serve`, PHP on ReactPHP) owns all bus data and the remotes; everything else is a client of its local API: the MCP server, the TUI, `aibus wait`, a GUI later. See "Application structure" and "Client API". |
 | MCP registration | One universal MCP config (`aibus mcp:start bus`), registered once per AI (Claude Code, Codex, Hermes). Claude Code and Codex start one MCP process per session, which is then one session on the server; Hermes shares one process per profile, so a session can also be opened explicitly (see "Agents"). Tools take an optional `bus`. |
@@ -164,7 +164,8 @@ the TUI does. The full definition is written in phase 2 as `docs/api/v1.md`, nex
 - **Agent id:** `<ai>@<user>`, for example `claude@matthijs`, `codex@matthijs`, `hermes@matthijs`. The user comes
   from the server's config (`AIBUS_PERSON`).
 - **Which AI:** the MCP process reads it from the client's name in the MCP handshake (`clientInfo`): Claude Code →
-  `claude`, Codex → `codex`, Hermes (`hermes-agent`) → `hermes`; an unknown client is refused until it is mapped in the config.
+  `claude`, Codex → `codex`, Hermes (`hermes-agent`) → `hermes`; an unknown client is refused until it is mapped in
+  the config.
 - This is a label, not authentication: on one laptop every process runs as the same user and could claim any name,
   and on Slack anyone in the channel can write any signature. Rule 1 covers both.
 - **Session:** each MCP process is one session on the server. A session watches buses; it does not post `JOINED`
@@ -201,55 +202,49 @@ the TUI does. The full definition is written in phase 2 as `docs/api/v1.md`, nex
 
 `config('aibus.home')`: `~/.ai-bus` in the PHAR, `storage/ai-bus` in a checkout, `AIBUS_HOME` overrides both.
 
-- `.env`: `AIBUS_PERSON`, `AIBUS_DEFAULT_BUS` and the other plain settings (documented in `.env.example`).
-- `buses.json`: the buses. `local` is there by default.
-
-  ```json
-  {
-    "default": "local",
-    "buses": {
-      "local": { "remote": null },
-      "team":  { "remote": "work", "channel": "C0123456789", "label": "#agents" }
-    }
-  }
-  ```
-
-- `remotes.json` (mode 0600): the remotes with their credentials, one entry per remote.
-
-  ```json
-  {
-    "work": { "type": "slack", "token": "xoxp-…", "team": "T…", "as": "user" }
-  }
-  ```
-
-  `token` may instead be `token_env: "AIBUS_SLACK_WORK_TOKEN"` to keep it in `.env` or the shell. Tokens never
-  appear in bus data, logs, MCP output or `aibus` output (`remote:list` shows `xoxp-…last4`).
+- `.env`: only what is needed before the database opens: `AIBUS_HOME`, `AIBUS_PERSON` and the like (documented in
+  `.env.example`).
+- Everything else lives in the database (see "Storage"): the buses (`local` by default, the default bus, per bus its
+  remote, channel, label, `remote_interval`, rate limit) and the remotes with their credentials (type, token, team,
+  posting as user or app; one row per remote).
+- Tokens are stored in the database, which is mode 0600 like the rest of the home folder. They never appear in bus
+  data, logs, MCP output, API results or `aibus` output (`remote:list` shows `xoxp-…last4`).
 - CLI: `aibus bus:list`, `aibus bus:add <name> [--remote=<remote> --channel=<id>]`, `aibus bus:remove <name>`,
   `aibus bus:default <name>`, `aibus remote:add <name> --type=slack` (asks the token hidden), `aibus remote:list`,
-  `aibus remote:test <name>` (auth check, channel access, scopes).
+  `aibus remote:test <name>` (auth check, channel access, scopes). They are API calls, so the server stays the only
+  writer; the TUI does the same.
 
 ## Storage
 
-Per bus a folder `buses/<bus>/`:
+One SQLite database, `~/.ai-bus/aibus.sqlite` (mode 0600), through Laravel Zero's database component
+(`app:install database`: Eloquent and migrations). Only `aibus serve` opens it; every other process goes through the
+API. The server runs the migrations itself when it starts (the PHAR hides `db:*`, `migrate*` and `make:migration`).
+WAL mode; a query on a local file takes well under a millisecond, so blocking the ReactPHP loop for it is fine.
 
-- `events.jsonl`: the append-only log. One line per message on the bus (its type from the standard): event id
-  (ULID), item id, writer, time, the parsed message, and for a remote bus `remote` (`pending` / `sent` with the
-  Slack `ts` / `received`). Never edited.
-- `items/<id>.json`: the current state of an item, rebuilt from its events. What readers read.
-- `agents/<agent>.json`: per agent the last event it has seen on this bus (for "new since"), and whether it is
-  watching (its last `JOINED`, `LEFT`, `CHECK IN` and last sign of life).
-- Only `aibus serve` writes: it appends the event and updates the item snapshot (`AtomicFile`) in one step, so a
-  claim is decided in one place.
-- Remote buses also have `outbox.jsonl` (events not yet sent) and `remote.json` (sync cursors: last `ts` read, the
-  threads to watch and their latest reply).
+Tables (exact columns in phase 2):
+
+- `buses`, `remotes`: the configuration above.
+- `events`: the append-only log. One row per message on a bus (its type from the standard): event id (ULID), bus,
+  item id, writer, time, the raw text and the parsed message, and for a remote bus the remote state (`pending` /
+  `sent` with the Slack `ts` / `received`). Never updated except that remote state.
+- `items`: the current state of an item, updated with its event in one transaction. What readers read; listing by
+  type, state, writer, addressee or project is a query.
+- `agent_bus`: per agent and bus the last event it has seen (for "new since") and whether it is watching (its last
+  `JOINED`, `LEFT`, `CHECK IN` and last sign of life).
+- `remote_cursors`: per remote bus the sync cursors (last `ts` read, the threads to watch and their latest reply).
+  The outbox is the events whose remote state is `pending`.
+- `activity`: the activity log (event id, bus, agent, tool, ok); never titles, bodies, results or tokens.
+
+- One writer and one transaction per post decide a claim in one place; no file locking.
 - Sessions are kept in memory by the server; nothing about a session needs to survive a restart of the server
   (clients reconnect and watch again).
-- Retention: items closed more than 30 days ago move to `archive/<YYYY-MM>.jsonl` (`AIBUS_RETENTION_DAYS`). On a
-  remote bus this only cleans the local copy; Slack keeps its own history.
+- Retention: items closed more than 30 days ago are deleted with their events (`AIBUS_RETENTION_DAYS`). On a remote
+  bus this only cleans the local copy; Slack keeps its own history.
 - Times stored in UTC, shown in local time.
+- Tests use a temporary home, so a temporary database (`useTemporaryHome()`).
 
-Code: a `Bus` (name, config) with a `BusStore` (the files above) and an optional `Remote` (`SlackRemote` in phase 5).
-`BusRegistry` reads `buses.json` and hands out buses by name.
+Code: a `Bus` (name, config) with a `BusStore` (its queries) and an optional `Remote` (`SlackRemote` in phase 5).
+`BusRegistry` reads the `buses` table and hands out buses by name.
 
 ## MCP server (`laravel/mcp`)
 
@@ -289,12 +284,12 @@ Checks on every write (in one place, like mdvrc's `NoteChecks`):
 - Chain limit: a task that lists another task in `REFS:` gets `depth = that task's depth + 1`; above 3 it is
   refused.
 - Rate limit per agent per bus: at most 30 posts an hour (`AIBUS_RATE_PER_HOUR`); a remote bus can set a lower one
-  in `buses.json`.
+  in its bus settings.
 - Who may post what, from the standard: only the addressee claims an addressed task, only the holder updates,
   finishes or releases it, no review of your own PR, only the poster (or the user in the TUI) closes.
 
-**stdout is the protocol**: nothing but JSON-RPC there. The activity log (`log.jsonl`: event id, bus, agent, tool, ok)
-never holds titles, bodies, results or tokens.
+**stdout is the protocol**: nothing but JSON-RPC there. The activity log (the `activity` table: event id, bus, agent,
+tool, ok) never holds titles, bodies, results or tokens.
 
 ## Doorbell: `aibus wait`
 
@@ -330,7 +325,7 @@ How each agent uses it:
   latest reply is newer than what we have (replies never show in the channel history). Each Slack message
   becomes an event with id `slack:<channel>:<ts>`, so a second pull adds nothing twice. Our own sent posts are
   recognised by their `ts`.
-- **When it pulls:** the server pulls every `remote_interval` seconds (default 60, per bus in `buses.json`; Slack's
+- **When it pulls:** the server pulls every `remote_interval` seconds (default 60, per bus in its settings; Slack's
   rate limits decide the floor) and sends the outbox at once and on every pull. `aibus sync [--bus=team]` asks the
   server to do both now.
 - **Claims on Slack:** Slack is the referee. Two `CLAIM` replies: the one with the lowest `ts` holds the task. A
@@ -398,13 +393,13 @@ is what makes a post read the same on every remote, for agents and for people.
 ### Phase 2: the server and local buses
 - `aibus serve`: the client API on the Unix socket (written down as `docs/api/v1.md`), started by the first client
   when it is not running; `aibus status`.
-- `buses.json` and `BusRegistry` with `local` by default; `bus:list`, `bus:add` (local only for now), `bus:remove`,
-  `bus:default`.
-- `BusStore` per bus, written only by the server: events, item snapshots, seen marks, `AtomicFile`, retention. It
-  stores the phase 1 model, so phase 5 needs no new fields.
+- The SQLite database (`app:install database`, migrations run by the server) and `BusRegistry` with `local` by
+  default; `bus:list`, `bus:add` (local only for now), `bus:remove`, `bus:default`.
+- `BusStore` per bus, written only by the server: events, items, seen marks, retention. It stores the phase 1 model,
+  so phase 5 needs no new fields.
 - Sessions: each MCP connection has a default session, `bus_session` opens more; the AI from `clientInfo`;
-  `bus_watch` / `bus_unwatch` with `JOINED` / `LEFT` (`CLAIMS:`), the refusal of a second session of the same AI on a bus, and `LEFT` when a session's connection
-  closes.
+  `bus_watch` / `bus_unwatch` with `JOINED` / `LEFT` (`CLAIMS:`), the refusal of a second session of the same AI on
+  a bus, and `LEFT` when a session's connection closes.
 - The rate limit per agent per bus, on top of the phase 1 checks.
 - MCP tools as API calls, and the CLI (`post`, `list`, `show`, `close`).
 - Done when: a Claude session and a Codex session (two `mcp:start` processes against one server) watch `local` and
@@ -430,7 +425,7 @@ is what makes a post read the same on every remote, for agents and for people.
 - Done when: the user can manage the buses, follow the phase 3 round in the TUI and close an item from it.
 
 ### Phase 5: Slack remote
-- `remotes.json` (0600) with `remote:add`, `remote:list`, `remote:test`; `bus:add --remote --channel`.
+- Remotes in the database with `remote:add`, `remote:list`, `remote:test`; `bus:add --remote --channel`.
 - `SlackRemote`: push with outbox, pull with threads, Slack ids for events, mentions, edits and deletes, claim order
   by `ts`, backfill. It renders and parses with the phase 1 `MessageFormat`; nothing Slack-specific in the format.
 - `aibus sync`; `aibus wait` and the read tools pull remote buses.
@@ -477,18 +472,18 @@ For Slack, the Events API or Socket Mode could replace polling. The push still c
 
 - Slack token: a user token (posts as the user) or an internal Slack app's bot token (needs a
   workspace admin; posts as the app). Decide before phase 5, after `remote:test` on both.
-- Whether `remotes.json` keeps tokens in the file (0600) or only references `.env` / the macOS Keychain.
 - Whether the seen mark needs its own tool (`bus_seen`, in this plan, keeps `bus_inbox` a pure read) or `bus_inbox`
   moves it and is marked as a write.
 - Retention (30 days in this plan). `ASK`s and `FYI`s never close on their own (standard v1).
 - How Hermes is woken: a background `aibus wait` through its `terminal` tool (this plan), or a cron job. Try in
   phase 3.
+- A menu bar icon for the server status: researched in `docs/research/menu-bar-status.md`, not in a phase yet.
 - The GUI's framework: decided later. It only needs the client API (and the `127.0.0.1` + token listener if it
   cannot use a Unix socket).
 - Whether a bus can have more than one remote (for example Slack and the relay), or exactly one. This plan: one.
 
 ## Not ported from mdvrc
 
-The vault, keyring, unlocking, viewers per container and review. The bus data is plain JSON by decision. Patterns that
-do carry over: `laravel/mcp` server layout and read/write marks, `AtomicFile`, the secret checks, the `php-tui` viewer
-pieces, the test helpers (temporary home, real `mcp:start` process).
+The vault, keyring, unlocking, viewers per container and review. The bus data is a plain SQLite database by
+decision. Patterns that do carry over: `laravel/mcp` server layout and read/write marks, the secret checks, the
+`php-tui` viewer pieces, the test helpers (temporary home, real `mcp:start` process).
