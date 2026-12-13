@@ -1,0 +1,40 @@
+<?php
+
+use App\Mcp\Servers\BusServer;
+use App\Mcp\Tools\AibusInfo;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Laravel\Mcp\Server\Transport\FakeTransporter;
+
+it('marks every tool as reading or writing', function () {
+    $tools = (fn () => $this->tools)->call(app()->make(BusServer::class, ['transport' => new FakeTransporter]));
+
+    expect($tools)->not->toBeEmpty();
+
+    foreach ($tools as $tool) {
+        expect((new ReflectionClass($tool))->getAttributes(IsReadOnly::class))->not->toBeEmpty("{$tool} needs #[IsReadOnly] or #[IsReadOnly(false)]");
+    }
+});
+
+it('answers aibus_info with the version and data folder', function () {
+    $home = useTemporaryHome();
+
+    BusServer::tools()->assertRegistered(AibusInfo::class);
+    BusServer::tool(AibusInfo::class)->assertOk()->assertSee("home: {$home}");
+});
+
+it('speaks only JSON-RPC on stdout and serves the tools through mcp:start bus', function () {
+    $home = useTemporaryHome();
+
+    [$replies, $exit] = callThroughMcp(
+        [['aibus_info', []]],
+        extra: [['jsonrpc' => '2.0', 'id' => 'list', 'method' => 'tools/list']],
+    );
+
+    expect($exit)->toBe(0)
+        ->and($replies)->toHaveCount(3)->each->not->toBeNull()
+        ->and($replies[0]['result']['serverInfo']['name'])->toBe('bus')
+        ->and($replies[0]['result']['instructions'])->toContain('aibus_info')
+        ->and(array_column($replies[1]['result']['tools'], 'name'))->toBe(['aibus_info'])
+        ->and($replies[1]['result']['tools'][0]['annotations']['readOnlyHint'])->toBeTrue()
+        ->and($replies[2]['result']['content'][0]['text'])->toContain("home: {$home}");
+});
