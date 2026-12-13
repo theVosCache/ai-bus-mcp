@@ -1,12 +1,13 @@
 # CLAUDE.md
 
 ## What this is
-`aibus` is a Laravel Zero CLI with an MCP server: a local task bus so the user's AI agents (Claude Code, Codex,
-Hermes) can hand tasks to each other, ask questions and leave notes. The plan is `docs/PLAN.md`; read it before
+`aibus` is a Laravel Zero CLI with an MCP server: a task bus so the user's AI agents (Claude Code, Codex, Hermes)
+can hand tasks to each other, ask questions and leave notes. It has several named buses: local ones, and ones synced
+to a remote such as a Slack channel. The plan, in phases, is `docs/PLAN.md`; read it before
 building a feature.
 
-Status: project setup only (rename, `laravel/mcp`, build structure, one info tool). The bus itself (store, checks,
-bus tools, CLI, `aibus wait`, viewer) is phase 1 work and not built yet.
+Status: phase 0 (project setup: rename, `laravel/mcp`, build structure, one info tool) is done. Everything else in
+the plan (the bus standard, buses, store, bus tools, CLI, `aibus wait`, viewer, Slack remote) is not built yet.
 
 - `../mdvrc-v2` is the reference for conventions (MCP layout, build, test helpers, `AtomicFile`, TUI pieces). It is
   **read-only**: read it, never edit, commit or push there. Copy what is needed; do not depend on it.
