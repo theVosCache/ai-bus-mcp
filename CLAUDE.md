@@ -6,8 +6,10 @@ can hand tasks to each other, ask questions and leave notes. It has several name
 to a remote such as a Slack channel. The plan, in phases, is `docs/PLAN.md`; read it before
 building a feature.
 
-Status: phase 0 (project setup: rename, `laravel/mcp`, build structure, one info tool) is done. Everything else in
-the plan (the bus standard, buses, store, bus tools, CLI, `aibus wait`, viewer, Slack remote) is not built yet.
+Status: phase 0 (project setup: rename, `laravel/mcp`, build structure, one info tool) is done. The message standard
+v1 is written in `docs/standard/v1/` (versions: `docs/standard/README.md`); build against it, never change a version
+that is in use. Everything else in the plan (the standard as code, buses, store, bus tools, CLI, `aibus wait`,
+viewer, Slack remote) is not built yet.
 
 - `../mdvrc-v2` is the reference for conventions (MCP layout, build, test helpers, `AtomicFile`, TUI pieces). It is
   **read-only**: read it, never edit, commit or push there. Copy what is needed; do not depend on it.
