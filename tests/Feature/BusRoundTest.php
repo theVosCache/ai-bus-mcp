@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+use Tests\Support\McpProcess;
+
+beforeEach(function () {
+    $this->home = useTemporaryHome();
+    startServer();
+});
+
+afterEach(function () {
+    foreach ($GLOBALS['aibusSessions'] ?? [] as $process) {
+        $process->stop();
+    }
+    $GLOBALS['aibusSessions'] = [];
+});
+
+function aiSession(string $client): McpProcess
+{
+    $process = new McpProcess($client, config('aibus.home'));
+    $GLOBALS['aibusSessions'][] = $process;
+
+    return $process;
+}
+
+it('hands a task over between a Claude and a Codex session through mcp:start', function () {
+    $claude = aiSession('claude-code');
+    $codex = aiSession('codex-mcp-client');
+
+    expect($claude->tool('bus_watch', ['bus' => 'local']))->toMatchArray(['joined' => true])
+        ->and($codex->tool('bus_watch', ['bus' => 'local'])['wait_command'])->toStartWith('aibus wait --session=s-');
+
+    $task = $claude->tool('bus_post', ['type' => 'TASK', 'project' => 'webshop-api', 'tldr' => 'Add a health check', 'body' => 'Add GET /health.', 'to' => 'codex@matthijs']);
+    expect($task['id'])->toStartWith('TK-');
+
+    $inbox = $codex->tool('bus_inbox', ['bus' => 'local']);
+    expect($inbox['buses']['local']['items'][0]['id'])->toBe($task['id']);
+
+    $codex->tool('bus_reply', ['id' => $task['id'], 'type' => 'CLAIM', 'tldr' => 'Picking this up']);
+    $codex->tool('bus_reply', ['id' => $task['id'], 'type' => 'DONE', 'tldr' => 'Added /health', 'body' => 'Deployed on staging.']);
+
+    $item = $claude->tool('bus_get', ['id' => $task['id']]);
+    expect($item['state'])->toBe('done')
+        ->and(array_column($item['thread'], 'type'))->toBe(['TASK', 'CLAIM', 'DONE']);
+});
+
+it('refuses a second Claude session on the same bus and allows it on another', function () {
+    serverClient()->call('bus.add', ['name' => 'second']);
+    $first = aiSession('claude-code');
+    $second = aiSession('claude-code');
+
+    $first->tool('bus_watch', ['bus' => 'local']);
+
+    expect($second->tool('bus_watch', ['bus' => 'local'])['error'])->toContain('already watches')
+        ->and($second->tool('bus_watch', ['bus' => 'second'])['joined'])->toBeTrue();
+});
+
+it('refuses an unknown MCP client', function () {
+    expect(aiSession('some-editor')->tool('bus_inbox')['error'])->toContain("does not know the MCP client 'some-editor'");
+});
+
+it('posts LEFT when a session process is killed', function () {
+    $codex = aiSession('codex-mcp-client');
+    $codex->tool('bus_watch', ['bus' => 'local']);
+
+    $codex->kill();
+    usleep(500_000);
+
+    expect(serverClient()->call('history', ['limit' => 1])['events'][0]['text'])->toBe('🤖 LEFT - codex@matthijs');
+});

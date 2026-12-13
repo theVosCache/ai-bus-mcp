@@ -1,0 +1,36 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Commands;
+
+use App\Bus\Storage\Database;
+use App\Server\Server;
+use LaravelZero\Framework\Commands\Command;
+use RuntimeException;
+
+class ServeCommand extends Command
+{
+    protected $signature = 'serve';
+
+    protected $description = 'Run the aibus server: the one owner of the bus data, for every client on this laptop';
+
+    public function handle(): int
+    {
+        Database::open();
+        $server = app(Server::class);
+
+        try {
+            $server->start();
+        } catch (RuntimeException $exception) {
+            $this->error($exception->getMessage());
+
+            return self::FAILURE;
+        }
+
+        $this->line('aibus serve: listening on '.Server::socketPath());
+        $server->loop()->run();
+
+        return self::SUCCESS;
+    }
+}

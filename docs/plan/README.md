@@ -7,8 +7,8 @@ phase: what it builds, what it needs before it can start, and how to confirm it 
 |---|---|---|
 | [0](phase-0-setup.md) | Project setup | Done (`16142e6`) |
 | [1](phase-1-standard.md) | The bus standard as code | Done (`e2618ae`) |
-| [2](phase-2-server.md) | The server and local buses | Next |
-| [2.5](phase-2.5-skill.md) | The skill: `aibus skill`, `skill:install`, the standard | Planned |
+| [2](phase-2-server.md) | The server and local buses | Done |
+| [2.5](phase-2.5-skill.md) | The skill: `aibus skill`, `skill:install`, the standard | Next |
 | [3](phase-3-doorbell-agents.md) | Doorbell and agents | Planned |
 | [4](phase-4-tui.md) | TUI | Planned |
 | [5](phase-5-slack.md) | Slack remote | Planned |

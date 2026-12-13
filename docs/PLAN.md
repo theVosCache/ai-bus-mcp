@@ -5,7 +5,8 @@ each other questions and leave notes: several named **buses**, some only on this
 such as a Slack channel, all usable by every agent that speaks MCP. It is a tool and standard of its own.
 
 Status: phase 0 (project setup) is done (commit `16142e6`); the message standard v1 is written
-([`docs/standard/v1/`](standard/v1/README.md)) and built as code (phase 1). Everything else is a plan. Brainstormed from
+([`docs/standard/v1/`](standard/v1/README.md)) and built as code (phase 1); the server, local buses, MCP tools and
+CLI are built (phase 2, API in [`docs/api/v1.md`](api/v1.md)). Everything else is a plan. Brainstormed from
 mdvrc-v2 (2026-12-13); multiple buses and remotes added the same day.
 
 ## Decisions so far (user)
@@ -345,7 +346,7 @@ How each agent uses it:
 
 - `aibus serve` (the server), `aibus service:install` / `service:uninstall` (launchd), `aibus status`.
 - `aibus tui`: the TUI (below).
-- For the user and scripts, as `user@<person>`: `aibus list [--bus=]`, `aibus show <bus>/<id>`,
+- For the user and scripts, as `user@<person>`: `aibus items [--bus=]`, `aibus show <bus>/<id>`,
   `aibus post --bus=<bus> --type=TASK --project=<name> [--to=<ai@user>] "TLDR"` (body from stdin), `aibus close
   <bus>/<id>`.
 - `aibus wait --session=<id>`, `aibus sync`.

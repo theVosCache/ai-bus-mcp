@@ -79,8 +79,7 @@ return [
         VendorPublishCommand::class,
         StubPublishCommand::class,
         // The built PHAR hides the code generator commands (they still run by name); a checkout lists them for
-        // development. aibus has no database module, so there are no db:* or migrate* commands to hide; if one is
-        // ever installed, hide its commands here too, as mdvrc-v2 does.
+        // development.
         ...(Phar::running() === '' ? [] : [
             MakeServerCommand::class,
             MakeToolCommand::class,

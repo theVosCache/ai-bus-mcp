@@ -6,10 +6,9 @@ can hand tasks to each other, ask questions and leave notes. It has several name
 to a remote such as a Slack channel. The design is `docs/PLAN.md`; each phase is a file in `docs/plan/` with what it
 needs before it starts and how it is validated. Read both before building a feature.
 
-Status: phase 0 (project setup: rename, `laravel/mcp`, build structure, one info tool) is done. Phase 1 is built:
-the message standard v1 (`docs/standard/v1/`, versions: `docs/standard/README.md`) as code in `app/Standard/V1`
-(see below). Never change a version that is in use. Everything else (server, buses, store, bus tools, CLI, skill,
-`aibus wait`, TUI, Slack remote) is not built yet.
+Status: phases 0, 1 and 2 are done: the standard as code (`app/Standard/V1`), the server (`aibus serve`), local
+buses in SQLite, sessions and watching, the MCP bus tools and the CLI. Not built yet: the skill (2.5), `aibus wait`
+and the agents (3), the TUI (4), the Slack remote (5).
 
 - `../mdvrc-v2` is the reference for conventions (MCP layout, build, test helpers, `AtomicFile`, TUI pieces). It is
   **read-only**: read it, never edit, commit or push there. Copy what is needed; do not depend on it.
@@ -30,8 +29,9 @@ the message standard v1 (`docs/standard/v1/`, versions: `docs/standard/README.md
   date (or no build) → start at `YYYY.MM.DD.1`.
 - `box.json` must list only directories that exist. `docs/` is developer notes and is never part of the build.
 - The PHAR's command list shows only aibus's own commands plus `mcp:inspector`/`mcp:start`: `config/commands.php`
-  hides the `make:mcp-*` generators when `Phar::running()` (they still run by name; a checkout lists them). aibus
-  has no database module; if one is ever added, hide its `db:*`/`migrate*`/`make:migration` commands there too.
+  hides the `make:mcp-*` generators when `Phar::running()` (they still run by name; a checkout lists them). The
+  database is used without Laravel Zero's database component, so no `db:*`/`migrate*`/`make:*` database commands
+  exist (see "Server and storage").
   The Laravel Zero example command `inspire` was removed; do not bring back example commands.
 
 ## Data and configuration
@@ -41,11 +41,27 @@ the message standard v1 (`docs/standard/v1/`, versions: `docs/standard/README.md
   not committed; document new settings in `.env.example`.
 - Tests that touch data call `useTemporaryHome()` (`tests/Pest.php`), never the real home.
 
+## Server and storage (phase 2)
+- `aibus serve` (`App\Server\Server`, ReactPHP): the client API (`docs/api/v1.md`, `App\Server\Api`) on
+  `<home>/aibus.sock`, one JSON object per line. One server per home folder (`aibus.lock`). It is the only process
+  that opens the database; every other command and the MCP processes are clients (`App\Client\ServerClient`,
+  blocking, starts the server when it is not running, reconnects and resumes its sessions after a restart).
+- One SQLite file `<home>/aibus.sqlite` (0600). The schema is numbered steps in `App\Bus\Storage\Database` (no
+  migration files: the migrator cannot list files in a PHAR). Laravel Zero's database component is off
+  (`database.useDefaultProvider` false); only `DatabaseServiceProvider` is registered, so there are no `migrate*`,
+  `db:*` or `make:model` commands. Add a schema change as a new step; never edit a step that shipped.
+- `App\Bus\BusStore` posts (checked by `BusChecks` plus the rate limit, one transaction per post), reads items,
+  inboxes and seen marks, and watching. Sessions live only in the server's memory (`Api`).
+- Tests: `useBusDatabase()` for the store and the API in-process; `startServer()` / `serverClient()` for a real
+  `aibus serve`; `Tests\Support\McpProcess` for a real `mcp:start bus` session kept open.
+
 ## MCP server (`laravel/mcp`)
 - One server: `BusServer` (`app/Mcp/Servers`), registered in `bootstrap/ai.php` as `bus` and started with
   `aibus mcp:start bus`. `mcp:inspector bus` opens the MCP Inspector (not in production).
 - Tools live in `app/Mcp/Tools` (`make:mcp-tool`), one class each, snake_case `#[Name]`, a `#[Description]`, listed
-  in `BusServer::$tools`. Today there is one: `aibus_info` (`AibusInfo`, version and home folder).
+  in `BusServer::$tools`. The bus tools extend `BusTool`: thin calls to the server through `App\Mcp\BusConnection`.
+- Which AI a process is comes from the MCP client's name in the handshake (`RecordingInitialize`, config
+  `aibus.clients`); an unknown client is refused.
 - **Every tool says what it does:** `#[IsReadOnly]` for reads, `#[IsReadOnly(false)]` for anything that changes
   something (also `#[IsDestructive]` where it applies). A test fails for a tool without the mark.
 - `laravel/mcp` validates with Laravel's validator, so `bootstrap/providers.php` registers the translation and

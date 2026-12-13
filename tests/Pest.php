@@ -1,10 +1,24 @@
 <?php
 
+use App\Bus\Storage\Database;
+use App\Client\ServerClient;
+use App\Server\Server;
 use Illuminate\Support\Facades\File;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 uses(TestCase::class)->in('Feature');
+
+/**
+ * A temporary home with an open, empty bus database (only `local`).
+ */
+function useBusDatabase(): string
+{
+    $home = useTemporaryHome();
+    Database::open();
+
+    return $home;
+}
 
 /**
  * Point aibus at an empty temporary home. The directory is removed after the test.
@@ -21,7 +35,58 @@ function useTemporaryHome(): string
     return $home;
 }
 
+/**
+ * Start `aibus serve` as a real process on the temporary home, and wait until its socket is there. Stopped after the
+ * test.
+ */
+function startServer(): Process
+{
+    $process = new Process([PHP_BINARY, base_path('aibus'), 'serve'], base_path(), [
+        'AIBUS_HOME' => config('aibus.home'),
+        'AIBUS_PERSON' => 'matthijs',
+    ]);
+    $process->setTimeout(null);
+    $process->start();
+
+    $socket = Server::socketPath();
+    $until = microtime(true) + 10;
+    $reachable = fn () => is_resource($stream = @stream_socket_client('unix://'.$socket, $errno, $error, 1)) && fclose($stream);
+    while (! $reachable() && microtime(true) < $until && $process->isRunning()) {
+        usleep(50_000);
+    }
+    if (! $reachable()) {
+        throw new RuntimeException('aibus serve did not start: '.$process->getErrorOutput().$process->getOutput());
+    }
+
+    $GLOBALS['aibusServers'][] = $process;
+
+    return $process;
+}
+
+/**
+ * A client of the test server.
+ *
+ * @param  array<string, mixed>  $identity
+ */
+function serverClient(array $identity = ['client' => 'cli', 'name' => 'test']): ServerClient
+{
+    return new ServerClient($identity, autostart: false);
+}
+
+/**
+ * Stop every server the test started.
+ */
+function stopServers(): void
+{
+    foreach ($GLOBALS['aibusServers'] ?? [] as $process) {
+        $process->stop(2, SIGTERM);
+    }
+    $GLOBALS['aibusServers'] = [];
+}
+
 afterEach(function () {
+    stopServers();
+
     $home = test()->temporaryHome ?? null;
     if (is_string($home)) {
         File::deleteDirectory($home);

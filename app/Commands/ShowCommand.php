@@ -1,0 +1,35 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Commands;
+
+use App\Commands\Concerns\TalksToServer;
+use LaravelZero\Framework\Commands\Command;
+
+class ShowCommand extends Command
+{
+    use TalksToServer;
+
+    protected $signature = 'show {item : <bus>/<id>, or an id on the default bus}';
+
+    protected $description = 'Show an item with its thread';
+
+    public function handle(): int
+    {
+        [$bus, $id] = str_contains($this->argument('item'), '/') ? explode('/', $this->argument('item'), 2) : [null, $this->argument('item')];
+        $item = $this->request('message.get', ['bus' => $bus, 'id' => $id]);
+        if ($item === null) {
+            return self::FAILURE;
+        }
+
+        $this->line("{$item['bus']}/{$item['id']}  {$item['type']}  {$item['state']}".($item['holder'] ? "  held by {$item['holder']}" : ''));
+        foreach ($item['thread'] as $event) {
+            $this->newLine();
+            $this->line("<fg=gray>#{$event['event']} {$event['created_at']}</>");
+            $this->line($event['text']);
+        }
+
+        return self::SUCCESS;
+    }
+}

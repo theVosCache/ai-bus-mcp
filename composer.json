@@ -12,11 +12,15 @@
     "license": "proprietary",
     "require": {
         "php": "^8.3",
+        "illuminate/database": "^13.0",
         "laravel-zero/foundation": "^13.23",
         "laravel-zero/framework": "^13.0",
-        "laravel/mcp": "^1.4"
+        "laravel/mcp": "^1.4",
+        "react/event-loop": "^1.6",
+        "react/socket": "^1.17"
     },
     "require-dev": {
+        "fakerphp/faker": "^1.23",
         "laravel/pint": "^1.30.4",
         "mockery/mockery": "^1.6.12",
         "pestphp/pest": "^4.7.8 || ^5.0.3"

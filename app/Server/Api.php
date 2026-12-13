@@ -1,0 +1,522 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Server;
+
+use App\Bus\BusException;
+use App\Bus\BusRegistry;
+use App\Bus\BusStore;
+use App\Bus\Draft;
+use App\Bus\Posted;
+use App\Standard\V1\AgentId;
+use Illuminate\Support\Str;
+
+/**
+ * The client API of `aibus serve` (docs/api/v1.md): one method per request, the same for every transport. Keeps the
+ * sessions and who watches what in memory; everything else is in the BusStore.
+ */
+class Api
+{
+    public const VERSION = 1;
+
+    private const KINDS = ['mcp', 'wait', 'tui', 'gui', 'cli'];
+
+    /** @var array<int, Connection> */
+    private array $connections = [];
+
+    /** @var array<string, Session> */
+    private array $sessions = [];
+
+    private readonly string $startedAt;
+
+    public function __construct(
+        protected readonly BusStore $store,
+        protected readonly BusRegistry $buses,
+    ) {
+        $this->startedAt = now()->toIso8601String();
+        $this->store->onPosted(fn (Posted $posted) => $this->posted($posted));
+    }
+
+    public function connected(Connection $connection): void
+    {
+        $this->connections[$connection->id] = $connection;
+    }
+
+    /**
+     * The connection closed (the client exited, or was killed): every session on it ends and leaves its buses.
+     */
+    public function disconnected(Connection $connection): void
+    {
+        foreach ($this->sessionsOf($connection) as $session) {
+            $this->closeSession($session);
+        }
+        unset($this->connections[$connection->id]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>|Deferred
+     *
+     * @throws BusException
+     */
+    public function handle(Connection $connection, string $method, array $params): array|Deferred
+    {
+        if ($method !== 'hello' && $connection->kind === null) {
+            throw BusException::invalid('Send hello first.');
+        }
+
+        return match ($method) {
+            'hello' => $this->hello($connection, $params),
+            'status' => $this->status(),
+            'bus.list' => ['buses' => $this->busList()],
+            'bus.add' => $this->manageBus($connection, fn () => $this->buses->add((string) ($params['name'] ?? ''))),
+            'bus.remove' => $this->manageBus($connection, fn () => $this->buses->remove((string) ($params['name'] ?? ''))),
+            'bus.default' => $this->manageBus($connection, fn () => $this->buses->setDefault((string) ($params['name'] ?? ''))),
+            'session.open' => $this->openSession($connection),
+            'session.resume' => $this->resume($connection, (array) ($params['sessions'] ?? [])),
+            'session.list' => ['sessions' => $this->sessionList()],
+            'watch' => $this->watch($connection, $params),
+            'unwatch' => $this->unwatch($connection, $params),
+            'inbox' => $this->inbox($connection, $params),
+            'seen' => $this->seen($connection, $params),
+            'message.list' => ['items' => $this->store->list($this->busOf($params), $this->filters($params))],
+            'message.get' => $this->store->get($this->busOf($params), (string) ($params['id'] ?? '')),
+            'message.post', 'message.reply' => $this->post($connection, $method, $params),
+            'message.close' => $this->post($connection, 'message.reply', [...$params, 'type' => 'CLOSED', 'tldr' => $params['tldr'] ?? 'Closed']),
+            'history' => ['events' => $this->store->history(isset($params['bus']) ? $this->buses->resolve((string) $params['bus']) : null, (int) ($params['limit'] ?? 100))],
+            'subscribe' => $this->subscribe($connection, $params),
+            default => $this->extra($connection, $method, $params),
+        };
+    }
+
+    /**
+     * Methods added in later phases.
+     *
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>|Deferred
+     */
+    protected function extra(Connection $connection, string $method, array $params): array|Deferred
+    {
+        throw BusException::invalid("Unknown method '{$method}'.");
+    }
+
+    /**
+     * @return array<string, Session>
+     */
+    public function sessions(): array
+    {
+        return $this->sessions;
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    private function hello(Connection $connection, array $params): array
+    {
+        $api = (int) ($params['api'] ?? self::VERSION);
+        if ($api !== self::VERSION) {
+            throw BusException::invalid('This server speaks API version '.self::VERSION.", not {$api}.");
+        }
+
+        $kind = (string) ($params['client'] ?? '');
+        if (! in_array($kind, self::KINDS, true)) {
+            throw BusException::invalid("Unknown client kind '{$kind}'. Kinds: ".implode(', ', self::KINDS).'.');
+        }
+
+        $person = (string) config('aibus.person');
+        $connection->kind = $kind;
+        $connection->name = isset($params['name']) ? (string) $params['name'] : null;
+
+        $answer = ['api' => self::VERSION, 'version' => (string) config('app.version'), 'person' => $person];
+
+        if ($kind === 'mcp') {
+            $ai = (string) ($params['ai'] ?? '');
+            $agent = AgentId::tryParse("{$ai}@{$person}");
+            if ($agent === null || $agent->isPerson()) {
+                throw BusException::invalid("'{$ai}' is not an AI name for an agent id.");
+            }
+            $connection->agent = $agent;
+            $session = $this->newSession($connection);
+            $connection->defaultSession = $session->id;
+            $answer += ['agent' => (string) $agent, 'session' => $session->id];
+        } else {
+            $connection->agent = new AgentId(AgentId::PERSON, $person);
+            $answer += ['agent' => (string) $connection->agent];
+        }
+
+        return $answer;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function status(): array
+    {
+        return [
+            'version' => (string) config('app.version'),
+            'pid' => getmypid(),
+            'home' => (string) config('aibus.home'),
+            'started_at' => $this->startedAt,
+            'buses' => $this->busList(),
+            'sessions' => $this->sessionList(),
+            'clients' => count($this->connections),
+        ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function busList(): array
+    {
+        $watchers = $this->store->watchers();
+
+        return array_map(fn (array $bus) => [
+            ...$bus,
+            'watching' => array_values(array_column(array_filter($watchers, fn ($w) => $w['bus'] === $bus['name']), 'agent')),
+        ], $this->buses->all());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function manageBus(Connection $connection, callable $change): array
+    {
+        if ($connection->isAi()) {
+            throw BusException::refused('Buses are managed by the user (aibus bus:* or the TUI), not by an agent.');
+        }
+        $change();
+        $this->emit('bus.changed', ['buses' => $this->busList()]);
+
+        return ['buses' => $this->busList()];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function openSession(Connection $connection): array
+    {
+        $this->requireAi($connection);
+
+        return ['session' => $this->newSession($connection)->id];
+    }
+
+    /**
+     * After a restart of the server a client opens its sessions again, with the buses they watched. Watching goes on
+     * without a new JOINED when the agent still counts as watching.
+     *
+     * @param  array<int, mixed>  $sessions
+     * @return array<string, mixed>
+     */
+    private function resume(Connection $connection, array $sessions): array
+    {
+        $this->requireAi($connection);
+        $resumed = [];
+
+        foreach ($sessions as $entry) {
+            $id = (string) ($entry['id'] ?? '');
+            if ($id === '' || isset($this->sessions[$id])) {
+                continue;
+            }
+            $session = new Session($id, $connection->id, $connection->agent);
+            $this->sessions[$id] = $session;
+            foreach ((array) ($entry['watching'] ?? []) as $bus) {
+                try {
+                    $this->startWatching($session, (string) $bus);
+                } catch (BusException) {
+                    // A bus that is gone, or watched by another session now: not resumed.
+                }
+            }
+            $resumed[] = ['id' => $id, 'watching' => array_keys($session->watching)];
+            if (($entry['default'] ?? false) === true) {
+                $fresh = $connection->defaultSession !== null ? ($this->sessions[$connection->defaultSession] ?? null) : null;
+                if ($fresh !== null && $fresh->id !== $id && $fresh->watching === []) {
+                    unset($this->sessions[$fresh->id]);
+                }
+                $connection->defaultSession = $id;
+            }
+        }
+
+        return ['sessions' => $resumed];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function sessionList(): array
+    {
+        return array_values(array_map(fn (Session $session) => [
+            'id' => $session->id,
+            'agent' => (string) $session->agent,
+            'watching' => array_keys($session->watching),
+            'client' => $this->connections[$session->connection]->name ?? null,
+        ], $this->sessions));
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    private function watch(Connection $connection, array $params): array
+    {
+        $session = $this->session($connection, $params);
+        $bus = $this->busOf($params);
+        $result = $this->startWatching($session, $bus, isset($params['note']) ? (string) $params['note'] : null);
+
+        return [
+            'bus' => $bus,
+            'session' => $session->id,
+            'joined' => $result['joined'],
+            'wait_command' => "aibus wait --session={$session->id}",
+            'old' => $result['old'],
+        ];
+    }
+
+    /**
+     * @return array{joined: bool, old: list<array<string, mixed>>}
+     */
+    private function startWatching(Session $session, string $bus, ?string $note = null): array
+    {
+        $bus = $this->buses->resolve($bus);
+
+        foreach ($this->sessions as $other) {
+            if ($other !== $session && $other->agent->equals($session->agent) && isset($other->watching[$bus])) {
+                throw BusException::refused("{$session->agent} already watches '{$bus}' from another session. Watch another bus from this session, or stop watching there first.");
+            }
+        }
+
+        $result = $this->store->watch($bus, $session->agent, $note);
+        $session->watching[$bus] ??= $this->store->lastEvent($bus);
+        $this->emit('watch.started', ['bus' => $bus, 'agent' => (string) $session->agent, 'session' => $session->id]);
+
+        return $result;
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    private function unwatch(Connection $connection, array $params): array
+    {
+        $session = $this->session($connection, $params);
+        $bus = $this->busOf($params);
+        $left = $this->stopWatching($session, $bus, isset($params['note']) ? (string) $params['note'] : null);
+
+        return ['bus' => $bus, 'left' => $left?->toArray()];
+    }
+
+    private function stopWatching(Session $session, string $bus, ?string $note = null): ?Posted
+    {
+        unset($session->watching[$bus]);
+        $stillWatched = false;
+        foreach ($this->sessions as $other) {
+            if ($other !== $session && $other->agent->equals($session->agent) && isset($other->watching[$bus])) {
+                $stillWatched = true;
+            }
+        }
+        if ($stillWatched) {
+            return null;
+        }
+
+        $left = $this->store->unwatch($bus, $session->agent, $note);
+        $this->emit('watch.ended', ['bus' => $bus, 'agent' => (string) $session->agent, 'session' => $session->id]);
+
+        return $left;
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    private function inbox(Connection $connection, array $params): array
+    {
+        $agent = $this->writer($connection, $params);
+        $buses = isset($params['bus']) && $params['bus'] !== '' ? [$this->busOf($params)] : array_column($this->buses->all(), 'name');
+        $this->touch($connection, $params);
+
+        $inbox = [];
+        foreach ($buses as $bus) {
+            $inbox[$bus] = ['items' => $this->store->inbox($bus, $agent), 'last_event' => $this->store->lastEvent($bus)];
+        }
+
+        return ['agent' => (string) $agent, 'buses' => $inbox];
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    private function seen(Connection $connection, array $params): array
+    {
+        $agent = $this->writer($connection, $params);
+        $bus = $this->busOf($params);
+        $event = isset($params['event']) ? (int) $params['event'] : $this->store->lastEvent($bus);
+
+        return ['bus' => $bus, 'seen' => $this->store->markSeen($bus, $agent, $event)];
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    private function post(Connection $connection, string $method, array $params): array
+    {
+        $agent = $this->writer($connection, $params);
+        $bus = $this->busOf($params);
+        $draft = Draft::fromArray($params);
+
+        if ($method === 'message.post' && $draft->replyTo !== null) {
+            throw BusException::invalid('message.post starts a new message; use message.reply to reply in a thread.');
+        }
+        if ($method === 'message.reply' && $draft->replyTo === null) {
+            throw BusException::invalid('message.reply needs the id of the message it replies to.');
+        }
+        if (in_array($draft->type, ['JOINED', 'LEFT', 'CHECK IN'], true)) {
+            throw BusException::refused("aibus posts {$draft->type} itself.");
+        }
+
+        try {
+            $posted = $this->store->post($bus, $draft, $agent);
+        } catch (BusException $exception) {
+            $this->store->logActivity($bus, $agent, $method, false);
+            throw $exception;
+        }
+        $this->touch($connection, $params);
+
+        return $posted->toArray();
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    private function subscribe(Connection $connection, array $params): array
+    {
+        $buses = array_map(fn ($bus) => $this->buses->resolve((string) $bus), (array) ($params['buses'] ?? []));
+        $connection->subscribed = $buses;
+
+        return ['subscribed' => $buses === [] ? 'all' : $buses];
+    }
+
+    private function posted(Posted $posted): void
+    {
+        $this->emit('message.posted', $posted->toArray(), $posted->bus);
+        $this->afterPost($posted);
+    }
+
+    /**
+     * Hook for later phases (the doorbell and automatic answers).
+     */
+    protected function afterPost(Posted $posted): void {}
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    protected function emit(string $event, array $data, ?string $bus = null): void
+    {
+        foreach ($this->connections as $connection) {
+            if ($connection->subscribed === null) {
+                continue;
+            }
+            if ($bus !== null && $connection->subscribed !== [] && ! in_array($bus, $connection->subscribed, true)) {
+                continue;
+            }
+            $connection->push(['event' => $event, 'data' => $data]);
+        }
+    }
+
+    protected function newSession(Connection $connection): Session
+    {
+        $session = new Session('s-'.Str::lower(Str::random(10)), $connection->id, $connection->agent);
+        $this->sessions[$session->id] = $session;
+        $this->emit('session.opened', ['session' => $session->id, 'agent' => (string) $session->agent]);
+
+        return $session;
+    }
+
+    protected function closeSession(Session $session): void
+    {
+        foreach (array_keys($session->watching) as $bus) {
+            $this->stopWatching($session, $bus);
+        }
+        unset($this->sessions[$session->id]);
+        $this->emit('session.closed', ['session' => $session->id, 'agent' => (string) $session->agent]);
+    }
+
+    /**
+     * @return list<Session>
+     */
+    protected function sessionsOf(Connection $connection): array
+    {
+        return array_values(array_filter($this->sessions, fn (Session $session) => $session->connection === $connection->id));
+    }
+
+    /**
+     * The session a request is for: the one named in `session`, or the connection's default session.
+     *
+     * @param  array<string, mixed>  $params
+     */
+    protected function session(Connection $connection, array $params): Session
+    {
+        $this->requireAi($connection);
+        $id = isset($params['session']) && $params['session'] !== '' ? (string) $params['session'] : $connection->defaultSession;
+        $session = $id !== null ? ($this->sessions[$id] ?? null) : null;
+
+        if ($session === null || ($session->connection !== $connection->id && $connection->kind !== 'wait')) {
+            throw BusException::notFound("There is no session '{$id}' on this connection.");
+        }
+
+        return $session;
+    }
+
+    /**
+     * Who writes: the session's agent for an AI, the person for the other clients.
+     *
+     * @param  array<string, mixed>  $params
+     */
+    private function writer(Connection $connection, array $params): AgentId
+    {
+        return $connection->isAi() ? $this->session($connection, $params)->agent : $connection->agent;
+    }
+
+    /**
+     * A tool call is a sign of life for the 2-hour rule.
+     *
+     * @param  array<string, mixed>  $params
+     */
+    private function touch(Connection $connection, array $params): void
+    {
+        if (! $connection->isAi()) {
+            return;
+        }
+        $session = $this->session($connection, $params);
+        foreach (array_keys($session->watching) as $bus) {
+            $this->store->signOfLife($bus, $session->agent);
+        }
+    }
+
+    private function requireAi(Connection $connection): void
+    {
+        if (! $connection->isAi()) {
+            throw BusException::refused('Only an AI (an MCP client) has sessions and watches buses.');
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     */
+    protected function busOf(array $params): string
+    {
+        return $this->buses->resolve(isset($params['bus']) ? (string) $params['bus'] : null);
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    private function filters(array $params): array
+    {
+        return array_intersect_key($params, array_flip(['type', 'state', 'writer', 'to', 'project', 'all']));
+    }
+}

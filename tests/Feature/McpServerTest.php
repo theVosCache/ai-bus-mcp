@@ -34,7 +34,7 @@ it('speaks only JSON-RPC on stdout and serves the tools through mcp:start bus', 
         ->and($replies)->toHaveCount(3)->each->not->toBeNull()
         ->and($replies[0]['result']['serverInfo']['name'])->toBe('bus')
         ->and($replies[0]['result']['instructions'])->toContain('aibus_info')
-        ->and(array_column($replies[1]['result']['tools'], 'name'))->toBe(['aibus_info'])
+        ->and(array_column($replies[1]['result']['tools'], 'name'))->toContain('aibus_info', 'bus_post', 'bus_watch')
         ->and($replies[1]['result']['tools'][0]['annotations']['readOnlyHint'])->toBeTrue()
         ->and($replies[2]['result']['content'][0]['text'])->toContain("home: {$home}");
 });

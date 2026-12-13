@@ -11,4 +11,31 @@ return [
      */
     'home' => env('AIBUS_HOME', Phar::running() !== '' ? $userHome : storage_path('ai-bus')),
 
+    /*
+     * The person whose agents these are: the <user> in claude@<user>. Lowercase.
+     */
+    'person' => strtolower((string) env('AIBUS_PERSON', getenv('USER') ?: 'me')),
+
+    /*
+     * At most this many posts an hour per agent per bus.
+     */
+    'rate_per_hour' => (int) env('AIBUS_RATE_PER_HOUR', 30),
+
+    /*
+     * Items closed longer ago than this are removed with their events.
+     */
+    'retention_days' => (int) env('AIBUS_RETENTION_DAYS', 30),
+
+    /*
+     * Which AI an MCP client is, by the name it sends in the MCP handshake (clientInfo.name). An unknown client is
+     * refused until it is added here.
+     */
+    'clients' => [
+        'claude-code' => 'claude',
+        'claude-ai' => 'claude',
+        'codex-mcp-client' => 'codex',
+        'codex' => 'codex',
+        'hermes-agent' => 'hermes',
+    ],
+
 ];

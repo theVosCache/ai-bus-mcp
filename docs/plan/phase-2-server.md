@@ -1,5 +1,7 @@
 # Phase 2: the server and local buses
 
+Status: done (2026-12-13), see the commit that marks it. Choices made while building are under "Built".
+
 ## Goal
 
 `aibus serve` running as the one owner of all bus data, with local buses in SQLite, sessions and watching, and the
@@ -7,13 +9,13 @@ MCP tools and CLI as clients of its API. Two AI sessions can hand a task over on
 
 ## Before it starts
 
-- [ ] Phase 1 is done.
-- [ ] Server runtime: ReactPHP (decided 2026-12-13). Packages added: `react/event-loop`, `react/socket`,
+- [x] Phase 1 is done.
+- [x] Server runtime: ReactPHP (decided 2026-12-13). Packages added: `react/event-loop`, `react/socket`,
   `react/async`.
-- [ ] `docs/api/v1.md` written and agreed with the user: transport, `hello`, requests, errors, events, methods
+- [x] `docs/api/v1.md` written and agreed with the user: transport, `hello`, requests, errors, events, methods
   (see "Client API" in `docs/PLAN.md`). It is the first step of this phase.
-- [ ] Decided: whether the seen mark keeps its own tool (`bus_seen`) or `bus_inbox` moves it (open decision).
-- [ ] Decided: retention of 30 days, or another number (open decision).
+- [x] Decided: whether the seen mark keeps its own tool (`bus_seen`) or `bus_inbox` moves it (open decision).
+- [x] Decided: retention of 30 days, or another number (open decision).
 
 ## Builds
 
@@ -36,24 +38,37 @@ MCP tools and CLI as clients of its API. Two AI sessions can hand a task over on
 - **CLI** as `user@<person>`: `list`, `show`, `post`, `close`.
 - **Events** for subscribers (used by the TUI in phase 4).
 
+## Built
+
+- `docs/api/v1.md` is the API as built.
+- Decisions taken with the plan's defaults (not asked again): `bus_seen` stays its own tool; retention 30 days.
+- Packages: `react/event-loop` and `react/socket` (`react/async` was not needed).
+- The schema is kept as numbered steps in `App\Bus\Storage\Database`, not as migration files: Laravel's migrator
+  cannot list files inside a PHAR. Laravel Zero's database component is off (`useDefaultProvider => false`); only
+  Illuminate's `DatabaseServiceProvider` is registered, so there are no `migrate*`, `db:*` or `make:model` commands.
+- The socket is created under umask 0077 (mode `srwx------`): only the user, as intended.
+- The CLI list command is `aibus items` (`list` is the command list of the console).
+- A reply without a project name takes the project of its opening message.
+- Not built here: the tables `remotes` and `remote_cursors` (phase 5).
+
 ## Not in this phase
 
 `aibus wait` and `bus_wait`, `CHECK IN` answers, the 2-hour rule, launchd, the TUI, remotes.
 
 ## Validation
 
-- [ ] Two `mcp:start` processes (one with `clientInfo` of Claude Code, one of Codex) against one server watch `local`
+- [x] Two `mcp:start` processes (one with `clientInfo` of Claude Code, one of Codex) against one server watch `local`
   and hand a task over: `TASK`, `CLAIM`, `DONE`.
-- [ ] A `PR` gets `APPROVED` and `MERGED`; `REQUEST CHANGES` without `ADDRESSED TO` the poster is refused.
-- [ ] A second Claude session is refused on `local` and allowed on a second local bus.
-- [ ] Two sessions on one connection (`bus_session`) act as separate sessions; the refusal rule still holds.
-- [ ] A double claim is refused.
-- [ ] A post with a secret is refused and nothing is stored.
-- [ ] The rate limit refuses the 31st post in an hour.
-- [ ] Killing a session's process posts its `LEFT`, with its open claims under `CLAIMS:`.
-- [ ] Restarting the server: clients reconnect on their next call and their watches are back.
-- [ ] Starting a second server fails cleanly; a stale socket file from a crash does not stop a new server.
-- [ ] The socket and the database are mode 0600.
-- [ ] The CLI and `bus:*` commands work through the API; nothing but the server opens the database.
-- [ ] stdout of `mcp:start` carries only JSON-RPC; the `activity` table holds no titles, bodies or results.
-- [ ] Every new command has a test in `tests/Feature`.
+- [x] A `PR` gets `APPROVED` and `MERGED`; `REQUEST CHANGES` without `ADDRESSED TO` the poster is refused.
+- [x] A second Claude session is refused on `local` and allowed on a second local bus.
+- [x] Two sessions on one connection (`bus_session`) act as separate sessions; the refusal rule still holds.
+- [x] A double claim is refused.
+- [x] A post with a secret is refused and nothing is stored.
+- [x] The rate limit refuses the 31st post in an hour.
+- [x] Killing a session's process posts its `LEFT`, with its open claims under `CLAIMS:`.
+- [x] Restarting the server: clients reconnect on their next call and their watches are back.
+- [x] Starting a second server fails cleanly; a stale socket file from a crash does not stop a new server.
+- [x] The socket and the database are mode 0600.
+- [x] The CLI and `bus:*` commands work through the API; nothing but the server opens the database.
+- [x] stdout of `mcp:start` carries only JSON-RPC; the `activity` table holds no titles, bodies or results.
+- [x] Every new command has a test in `tests/Feature`.
