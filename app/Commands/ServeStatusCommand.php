@@ -36,6 +36,8 @@ class ServeStatusCommand extends Command
         }
 
         $this->line("The aibus server {$status['version']} runs (pid {$status['pid']}, since {$status['started_at']}), {$status['clients']} clients.");
+        $lastRun = isset($status['prune']['last_run']) ? date('Y-m-d H:i', strtotime((string) $status['prune']['last_run'])) : 'not yet';
+        $this->line("Closed items older than {$status['prune']['days']} days are removed every day; last run {$lastRun}.");
         $this->table(['Bus', 'Default', 'Kind', 'Watching'], array_map(fn ($bus) => [
             $bus['name'], $bus['default'] ? 'yes' : '', $bus['kind'], implode(', ', $bus['watching']),
         ], $status['buses']));

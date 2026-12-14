@@ -35,6 +35,9 @@ class Api
 
     private Timers $timers;
 
+    /** When the closed items were last cleaned up. */
+    private ?string $lastPrune = null;
+
     /** @var (Closure(): void)|null what stops the server (set by the server) */
     private ?Closure $stopServer = null;
 
@@ -127,6 +130,7 @@ class Api
             'history' => ['events' => $this->store->history(isset($params['bus']) ? $this->buses->resolve((string) $params['bus']) : null, (int) ($params['limit'] ?? 100))],
             'subscribe' => $this->subscribe($connection, $params),
             'wait' => $this->wait($params),
+            'prune' => $this->prune($connection, $params),
             'server.stop' => $this->stop($connection),
             default => $this->extra($connection, $method, $params),
         };
@@ -208,6 +212,7 @@ class Api
             'buses' => $this->busList(),
             'sessions' => $this->sessionList(),
             'watchers' => $this->store->watchers(),
+            'prune' => ['days' => (int) config('aibus.retention_days'), 'last_run' => $this->lastPrune],
             'clients' => count($this->connections),
         ];
     }
@@ -505,6 +510,41 @@ class Api
                 $wait['deferred']->resolve($this->doorbell($session, $new));
             }
         }
+    }
+
+    /**
+     * Removes the items finished more than `days` ago (the retention when left out), with their messages. With
+     * `dry_run` it only counts them. Only the user prunes.
+     *
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    private function prune(Connection $connection, array $params): array
+    {
+        if ($connection->isAi() || $connection->kind === 'wait') {
+            throw BusException::refused('Only the user cleans up closed items (aibus item:prune).');
+        }
+
+        $days = max(0, (int) ($params['days'] ?? config('aibus.retention_days')));
+        if (($params['dry_run'] ?? false) === true) {
+            return ['days' => $days, 'count' => $this->store->prunable($days), 'removed' => false];
+        }
+
+        return ['days' => $days, 'count' => $this->pruneNow($days), 'removed' => true];
+    }
+
+    /**
+     * The cleanup itself, also run by the server every day with the retention.
+     */
+    public function pruneNow(int $days): int
+    {
+        $count = $this->store->prune($days);
+        $this->lastPrune = now()->toIso8601String();
+        if ($count > 0) {
+            $this->emit('bus.changed', ['pruned' => $count]);
+        }
+
+        return $count;
     }
 
     /**

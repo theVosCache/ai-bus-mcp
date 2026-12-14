@@ -17,6 +17,7 @@ use App\Standard\V1\RefKind;
 use App\Standard\V1\Thread;
 use Closure;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -356,13 +357,26 @@ final class BusStore
      */
     public function prune(int $days): int
     {
-        $old = $this->db()->table('items')->whereNotNull('finished_at')->where('finished_at', '<', now()->subDays($days))->get(['bus', 'id']);
+        $old = $this->finishedBefore($days)->get(['bus', 'id']);
         foreach ($old as $item) {
             $this->db()->table('events')->where('bus', $item->bus)->where('item_id', $item->id)->delete();
             $this->db()->table('items')->where('bus', $item->bus)->where('id', $item->id)->delete();
         }
 
         return $old->count();
+    }
+
+    /**
+     * How many items prune() would remove now.
+     */
+    public function prunable(int $days): int
+    {
+        return $this->finishedBefore($days)->count();
+    }
+
+    private function finishedBefore(int $days): Builder
+    {
+        return $this->db()->table('items')->whereNotNull('finished_at')->where('finished_at', '<=', now()->subDays($days));
     }
 
     /**

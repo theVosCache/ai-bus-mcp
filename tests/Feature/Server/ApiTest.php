@@ -197,3 +197,13 @@ it('keeps the refusal for a named agent: one session per AI on a bus', function 
 
     expect(fn () => $this->api->handle($unknown, 'watch', ['bus' => 'local']))->toThrow(BusException::class, 'already watches');
 });
+
+it('prunes closed items for the user only, and counts first on a dry run', function () {
+    $user = ($this->connect)('cli');
+    $task = ($this->call)($user, 'message.post', ['type' => 'TASK', 'project' => 'webshop-api', 'tldr' => 'Add a health check', 'body' => 'Do it.']);
+    ($this->call)($user, 'message.close', ['id' => $task['id']]);
+
+    expect(($this->call)($user, 'prune', ['days' => 0, 'dry_run' => true]))->toMatchArray(['count' => 1, 'removed' => false])
+        ->and(($this->call)($user, 'prune', ['days' => 0]))->toMatchArray(['count' => 1, 'removed' => true])
+        ->and(fn () => ($this->call)(($this->connect)('mcp', 'claude'), 'prune', ['days' => 0]))->toThrow(BusException::class, 'Only the user');
+});

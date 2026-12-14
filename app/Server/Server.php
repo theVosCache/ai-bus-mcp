@@ -90,8 +90,8 @@ final class Server
 
         $this->socket->on('connection', fn (ConnectionInterface $connection) => $this->accept($connection));
 
-        $this->store->prune((int) config('aibus.retention_days'));
-        $this->loop->addPeriodicTimer(86400, fn () => $this->store->prune((int) config('aibus.retention_days')));
+        $this->api->pruneNow((int) config('aibus.retention_days'));
+        $this->loop->addPeriodicTimer(86400, fn () => $this->api->pruneNow((int) config('aibus.retention_days')));
 
         $this->api->useTimers(new LoopTimers($this->loop));
         $this->api->onStop(fn () => $this->stop());
