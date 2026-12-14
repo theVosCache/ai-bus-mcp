@@ -11,7 +11,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('bus_buses')]
-#[Description('Lists the buses: name, whether it is the default, local or remote, and which agents watch it.')]
+#[Description('Lists the buses: name, whether it is the default, local or on a remote (the relay, with its sync state), and which agents watch it.')]
 #[IsReadOnly]
 class BusBuses extends BusTool
 {

@@ -1,0 +1,273 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Remote;
+
+use App\Bus\BusException;
+use App\Bus\BusRegistry;
+use App\Bus\BusStore;
+use App\Standard\V1\MessageFormat;
+use Closure;
+use React\Promise\Deferred;
+use React\Promise\PromiseInterface;
+use Throwable;
+
+use function React\Promise\all;
+use function React\Promise\reject;
+use function React\Promise\resolve;
+
+/**
+ * Keeps the remote buses in step with their remote, through the bus's driver (only the Remote interface: nothing here
+ * knows what kind of remote it is). One sync of a bus: send what waits (the outbox), one message at a
+ * time and in order, then read what is new after the cursor. Only one sync per bus runs at a time; asking while one
+ * runs queues one more after it. The remote's order decides: a message it refuses is marked refused and its item
+ * rebuilt. A remote that cannot be reached leaves the messages waiting for the next sync.
+ */
+final class RemoteSync
+{
+    /** @var array<string, true> the buses with a sync running */
+    private array $running = [];
+
+    /** @var array<string, Deferred<array<string, mixed>>> the sync queued after the running one */
+    private array $queued = [];
+
+    /** @var array<string, array{error: ?string, failed_at: ?string}> */
+    private array $errors = [];
+
+    /** @var list<Closure(string, array<string, mixed>): void> */
+    private array $listeners = [];
+
+    public function __construct(
+        private readonly BusRegistry $buses,
+        private readonly BusStore $store,
+        private readonly RemoteDrivers $drivers,
+    ) {}
+
+    /**
+     * Hears `remote.synced`, `remote.failed` and `remote.refused` (never with message text).
+     *
+     * @param  Closure(string, array<string, mixed>): void  $listener
+     */
+    public function onEvent(Closure $listener): void
+    {
+        $this->listeners[] = $listener;
+    }
+
+    /**
+     * Syncs every remote bus.
+     *
+     * @return PromiseInterface<list<array<string, mixed>>>
+     */
+    public function syncAll(): PromiseInterface
+    {
+        return all(array_map(fn (string $bus) => $this->sync($bus), $this->buses->remoteBuses()));
+    }
+
+    /**
+     * Syncs one bus; resolves with its state when done (also when the remote could not be reached).
+     *
+     * @return PromiseInterface<array<string, mixed>>
+     */
+    public function sync(string $bus): PromiseInterface
+    {
+        if ($this->buses->remoteOf($bus) === null) {
+            return resolve($this->state($bus));
+        }
+
+        if (isset($this->running[$bus])) {
+            $this->queued[$bus] ??= new Deferred;
+
+            return $this->queued[$bus]->promise();
+        }
+
+        $this->running[$bus] = true;
+
+        return $this->run($bus)->then(function () use ($bus) {
+            unset($this->running[$bus]);
+            $state = $this->state($bus);
+            if (isset($this->queued[$bus])) {
+                $next = $this->queued[$bus];
+                unset($this->queued[$bus]);
+                $this->sync($bus)->then(fn (array $state) => $next->resolve($state));
+            }
+
+            return $state;
+        });
+    }
+
+    /**
+     * The sync state of a remote bus: when it last read the remote, what waits to be sent and the last error.
+     *
+     * @return array<string, mixed>
+     */
+    public function state(string $bus): array
+    {
+        $remote = $this->buses->remoteOf($bus);
+        if ($remote === null) {
+            return ['bus' => $bus];
+        }
+
+        return [
+            'bus' => $bus,
+            'remote' => $remote->driver,
+            'where' => $this->whereOf($remote),
+            'synced_at' => $this->store->syncedAt($bus),
+            'pending' => $this->store->pendingCount($bus),
+            'error' => $this->errors[$bus]['error'] ?? null,
+            'failed_at' => $this->errors[$bus]['failed_at'] ?? null,
+            'running' => isset($this->running[$bus]),
+        ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function states(): array
+    {
+        return array_map(fn (string $bus) => $this->state($bus), $this->buses->remoteBuses());
+    }
+
+    /**
+     * Who the credentials of a bus's remote (stored, or about to be) belong to.
+     *
+     * @param  array<string, string>  $settings
+     * @return PromiseInterface<RemoteIdentity>
+     */
+    public function identify(string $driver, array $settings, string $bus): PromiseInterface
+    {
+        try {
+            return $this->drivers->get($driver)->connect($settings, $bus)->identify();
+        } catch (Throwable $error) {
+            return reject($error);
+        }
+    }
+
+    private function whereOf(BusRemote $remote): string
+    {
+        try {
+            return $this->drivers->get($remote->driver)->where($remote->settings, $remote->bus);
+        } catch (Throwable) {
+            return '';
+        }
+    }
+
+    /**
+     * @return PromiseInterface<null>
+     */
+    private function run(string $bus): PromiseInterface
+    {
+        try {
+            $config = $this->buses->remoteOf($bus) ?? throw new RemoteError("Bus '{$bus}' has no remote.");
+            $remote = $this->drivers->get($config->driver)->connect($config->settings, $bus);
+            $pushed = $this->pushAll($bus, $remote);
+        } catch (Throwable $error) {
+            return resolve($this->failed($bus, $error));
+        }
+
+        // A push the remote answered with an error (5xx, a membership problem) does not stop what comes in. After a
+        // push that got no answer the pull waits: that message may be stored there already and would come back as
+        // someone else's.
+        $pushError = null;
+
+        return $pushed
+            ->then(null, function (Throwable $error) use (&$pushError) {
+                if ($error instanceof RemoteError && $error->errorCode !== 'unreachable') {
+                    $pushError = $error;
+
+                    return null;
+                }
+                throw $error;
+            })
+            ->then(fn () => $this->pullAll($bus, $remote))
+            ->then(function () use (&$pushError) {
+                if ($pushError !== null) {
+                    throw $pushError;
+                }
+            })
+            ->then(function () use ($bus) {
+                unset($this->errors[$bus]);
+                $this->emit('remote.synced', $this->state($bus));
+
+                return null;
+            }, fn (Throwable $error) => $this->failed($bus, $error));
+    }
+
+    /**
+     * @return PromiseInterface<null>
+     */
+    private function pushAll(string $bus, Remote $remote): PromiseInterface
+    {
+        $event = $this->store->nextPending($bus);
+        if ($event === null) {
+            return resolve(null);
+        }
+
+        $message = (new MessageFormat)->parse((string) $event->text)->message;
+        $parentRef = $message !== null && ! $message->isOpening() ? $this->store->openingRef($bus, $event->item_id) : null;
+
+        return $remote->push((string) $event->text, (string) $event->client_ref, $parentRef)->then(
+            function (RemoteEvent $stored) use ($bus, $remote, $event) {
+                $this->store->markSent((int) $event->id, $stored);
+
+                return $this->pushAll($bus, $remote);
+            },
+            function (Throwable $error) use ($bus, $remote, $event) {
+                if (! $error instanceof RemoteError || ! $error->final) {
+                    throw $error;
+                }
+                $problems = $error->problems !== [] ? $error->problems : [$error->getMessage()];
+                $this->store->markRefused((int) $event->id, $problems);
+                $this->emit('remote.refused', [
+                    'bus' => $bus,
+                    'event' => (int) $event->id,
+                    'id' => $event->item_id,
+                    'type' => $event->type,
+                    'writer' => $event->writer,
+                    'code' => $error->errorCode,
+                    'problems' => $problems,
+                ]);
+
+                return $this->pushAll($bus, $remote);
+            },
+        );
+    }
+
+    /**
+     * @return PromiseInterface<null>
+     */
+    private function pullAll(string $bus, Remote $remote): PromiseInterface
+    {
+        return $remote->pull($this->store->cursor($bus))->then(function (RemotePage $page) use ($bus, $remote) {
+            if ($page->events === [] && $page->cursor === ($this->store->cursor($bus) ?? '')) {
+                $this->store->touchCursor($bus);
+
+                return null;
+            }
+            $this->store->receive($bus, $page->events, $page->cursor);
+
+            return $page->more ? $this->pullAll($bus, $remote) : null;
+        });
+    }
+
+    private function failed(string $bus, Throwable $error): null
+    {
+        $message = $error instanceof RemoteError || $error instanceof BusException
+            ? $error->getMessage()
+            : 'The sync failed ('.$error::class.').';
+        $this->errors[$bus] = ['error' => $message, 'failed_at' => now()->toIso8601String()];
+        $this->emit('remote.failed', $this->state($bus));
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function emit(string $event, array $data): void
+    {
+        foreach ($this->listeners as $listener) {
+            $listener($event, $data);
+        }
+    }
+}

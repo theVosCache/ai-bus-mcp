@@ -36,4 +36,23 @@ trait TalksToServer
             return null;
         }
     }
+
+    /**
+     * What the remote did with a post on a remote bus (nothing for a local bus).
+     *
+     * @param  array<string, mixed>  $posted
+     */
+    protected function remoteResult(array $posted): void
+    {
+        $remote = $posted['remote'] ?? null;
+        if (! is_array($remote)) {
+            return;
+        }
+
+        match ($remote['state']) {
+            'sent' => $this->line("Sent to the remote (#{$remote['seq']})."),
+            'refused' => $this->warn('The remote refused it, so it does not count: '.implode(' ', $remote['problems'])),
+            default => $this->warn($remote['note'] ?? 'Queued: sent when the remote can be reached.'),
+        };
+    }
 }

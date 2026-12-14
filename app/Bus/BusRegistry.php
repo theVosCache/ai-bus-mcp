@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Bus;
 
+use App\Remote\BusRemote;
+use App\Remote\RemoteDrivers;
 use App\Standard\V1\BusKind;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
@@ -15,8 +17,12 @@ final class BusRegistry
 {
     private const NAME = '/^[a-z0-9][a-z0-9-]{0,39}$/';
 
+    public function __construct(private readonly RemoteDrivers $drivers) {}
+
     /**
-     * @return list<array{name: string, default: bool, remote: ?string, kind: string}>
+     * The buses; a remote bus with its driver and where it lives (never a secret).
+     *
+     * @return list<array{name: string, default: bool, remote: ?string, kind: string, where: ?string}>
      */
     public function all(): array
     {
@@ -26,7 +32,65 @@ final class BusRegistry
                 'default' => (bool) $row->is_default,
                 'remote' => $row->remote,
                 'kind' => $row->remote === null ? 'local' : 'remote',
+                'where' => $row->remote === null ? null : $this->where($row),
             ])->values()->all();
+    }
+
+    /**
+     * The remote of a bus, with its settings (secrets included), or null for a local bus.
+     */
+    public function remoteOf(string $name): ?BusRemote
+    {
+        $row = $this->db()->table('buses')->where('name', $name)->first();
+        if ($row === null || $row->remote === null) {
+            return null;
+        }
+        $settings = json_decode((string) $row->remote_settings, true);
+
+        return new BusRemote($row->name, (string) $row->remote, is_array($settings) ? array_map('strval', $settings) : [], (string) $row->remote_handle);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function remoteBuses(): array
+    {
+        return $this->db()->table('buses')->whereNotNull('remote')->orderBy('name')->pluck('name')->map(fn ($name) => (string) $name)->all();
+    }
+
+    /**
+     * Puts a bus on a remote, or (null) makes it local again. Messages waiting to be sent stay on this laptop only.
+     */
+    public function setRemote(string $name, ?BusRemote $remote): void
+    {
+        $this->resolve($name);
+        $this->db()->transaction(function () use ($name, $remote) {
+            $this->db()->table('buses')->where('name', $name)->update([
+                'remote' => $remote?->driver,
+                'remote_settings' => $remote !== null ? json_encode($remote->settings) : null,
+                'remote_handle' => $remote?->handle,
+            ]);
+            if ($remote === null) {
+                $this->db()->table('events')->where('bus', $name)->where('remote_state', 'pending')->update(['remote_state' => null, 'client_ref' => null]);
+                $this->db()->table('remote_cursors')->where('bus', $name)->delete();
+            }
+        });
+    }
+
+    public function hasMessages(string $name): bool
+    {
+        return $this->db()->table('events')->where('bus', $name)->exists();
+    }
+
+    private function where(object $row): string
+    {
+        try {
+            $settings = json_decode((string) $row->remote_settings, true);
+
+            return $row->remote.': '.$this->drivers->get((string) $row->remote)->where(is_array($settings) ? array_map('strval', $settings) : [], (string) $row->name);
+        } catch (BusException) {
+            return (string) $row->remote.' (driver not installed)';
+        }
     }
 
     public function exists(string $name): bool
@@ -55,7 +119,28 @@ final class BusRegistry
         return $this->db()->table('buses')->where('name', $name)->value('remote') === null ? BusKind::Local : BusKind::Remote;
     }
 
-    public function add(string $name): void
+    /**
+     * @param  ?BusRemote  $remote  the bus's remote (checked by the caller); a local bus without one
+     */
+    public function add(string $name, ?BusRemote $remote = null): void
+    {
+        $this->checkNew($name);
+
+        $this->db()->table('buses')->insert([
+            'name' => $name,
+            'is_default' => false,
+            'remote' => $remote?->driver,
+            'settings' => null,
+            'remote_settings' => $remote !== null ? json_encode($remote->settings) : null,
+            'remote_handle' => $remote?->handle,
+            'created_at' => now(),
+        ]);
+    }
+
+    /**
+     * Throws when a new bus cannot have this name.
+     */
+    public function checkNew(string $name): void
     {
         if (preg_match(self::NAME, $name) !== 1) {
             throw BusException::invalid("'{$name}' is not a bus name: lowercase letters, digits and -, at most 40 characters.");
@@ -63,8 +148,6 @@ final class BusRegistry
         if ($this->exists($name)) {
             throw BusException::refused("There is already a bus '{$name}'.");
         }
-
-        $this->db()->table('buses')->insert(['name' => $name, 'is_default' => false, 'remote' => null, 'settings' => null, 'created_at' => now()]);
     }
 
     public function remove(string $name): void
@@ -75,7 +158,7 @@ final class BusRegistry
         }
 
         $this->db()->transaction(function () use ($name) {
-            foreach (['events', 'items', 'agent_bus'] as $table) {
+            foreach (['events', 'items', 'agent_bus', 'remote_cursors'] as $table) {
                 $this->db()->table($table)->where('bus', $name)->delete();
             }
             $this->db()->table('buses')->where('name', $name)->delete();

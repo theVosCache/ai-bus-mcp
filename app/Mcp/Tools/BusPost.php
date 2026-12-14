@@ -12,7 +12,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('bus_post')]
-#[Description('Posts a new message on a bus, in the aibus standard: TASK, ASK, FYI, PR or CHECK IN REQUEST. Only after your user said so. aibus adds the signature and the id, and refuses what does not follow the standard (it says why).')]
+#[Description('Posts a new message on a bus, in the aibus standard: TASK, ASK, FYI, PR or CHECK IN REQUEST. Only after your user said so. aibus adds the signature and the id, and refuses what does not follow the standard (it says why). On a remote bus the answer\'s `remote` says whether the relay took it: sent, queued (sent later) or refused (it does not count).')]
 #[IsReadOnly(false)]
 class BusPost extends BusTool
 {

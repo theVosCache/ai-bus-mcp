@@ -9,9 +9,16 @@ use App\Bus\BusRegistry;
 use App\Bus\BusStore;
 use App\Bus\Draft;
 use App\Bus\Posted;
+use App\Remote\BusRemote;
+use App\Remote\RemoteDrivers;
+use App\Remote\RemoteError;
+use App\Remote\RemoteIdentity;
+use App\Remote\RemoteSync;
 use App\Standard\V1\AgentId;
 use Closure;
 use Illuminate\Support\Str;
+use React\Promise\PromiseInterface;
+use Throwable;
 
 /**
  * The client API of the aibus server (docs/api/v1.md): one method per request, the same for every transport. Keeps the
@@ -55,13 +62,33 @@ class Api
     /** The longest a wait may last. */
     public const MAX_WAIT = 3600;
 
+    /** How long a post on a remote bus waits for the remote's answer before it answers `queued`. */
+    public const REMOTE_POST_SECONDS = 5.0;
+
+    /** How long a call to a remote (test, add, sync) may take before the answer says it did not finish. */
+    public const REMOTE_CALL_SECONDS = 12.0;
+
+    /** Set while Api::post posts, so the post itself (not the listener) starts the sync it waits for. */
+    private bool $posting = false;
+
     public function __construct(
         protected readonly BusStore $store,
         protected readonly BusRegistry $buses,
+        protected readonly RemoteDrivers $drivers,
+        protected readonly RemoteSync $remoteSync,
     ) {
         $this->startedAt = now()->toIso8601String();
         $this->store->onPosted(fn (Posted $posted) => $this->posted($posted));
+        $this->remoteSync->onEvent(fn (string $event, array $data) => $this->remoteEvent($event, $data));
         $this->useTimers(new ManualTimers);
+    }
+
+    /**
+     * Syncs every remote bus (the server does this when it starts and every `remote_interval` seconds).
+     */
+    public function syncRemotes(): void
+    {
+        $this->remoteSync->syncAll();
     }
 
     /**
@@ -79,6 +106,7 @@ class Api
     {
         $this->timers = $timers;
         $timers->every(60, fn () => $this->housekeeping());
+        $timers->every(max(5, (int) config('aibus.remote_interval')), fn () => $this->syncRemotes());
     }
 
     public function connected(Connection $connection): void
@@ -113,7 +141,7 @@ class Api
             'hello' => $this->hello($connection, $params),
             'status' => $this->status(),
             'bus.list' => ['buses' => $this->busList()],
-            'bus.add' => $this->manageBus($connection, fn () => $this->buses->add((string) ($params['name'] ?? ''))),
+            'bus.add' => $this->addBus($connection, $params),
             'bus.remove' => $this->manageBus($connection, fn () => $this->buses->remove((string) ($params['name'] ?? ''))),
             'bus.default' => $this->manageBus($connection, fn () => $this->buses->setDefault((string) ($params['name'] ?? ''))),
             'session.open' => $this->openSession($connection, $params),
@@ -132,6 +160,11 @@ class Api
             'wait' => $this->wait($params),
             'prune' => $this->prune($connection, $params),
             'server.stop' => $this->stop($connection),
+            'remote.drivers' => ['drivers' => $this->drivers->describe()],
+            'bus.remote' => $this->busRemote($connection, $params),
+            'bus.remote.set' => $this->setBusRemote($connection, $params),
+            'bus.remote.remove' => $this->removeBusRemote($connection, $params),
+            'bus.sync' => $this->sync($params),
             default => $this->extra($connection, $method, $params),
         };
     }
@@ -213,6 +246,7 @@ class Api
             'sessions' => $this->sessionList(),
             'watchers' => $this->store->watchers(),
             'prune' => ['days' => (int) config('aibus.retention_days'), 'last_run' => $this->lastPrune],
+            'remotes' => $this->remoteSync->states(),
             'clients' => count($this->connections),
         ];
     }
@@ -227,15 +261,16 @@ class Api
         return array_map(fn (array $bus) => [
             ...$bus,
             'watching' => array_values(array_column(array_filter($watchers, fn ($w) => $w['bus'] === $bus['name']), 'agent')),
+            ...($bus['remote'] !== null ? ['sync' => $this->remoteSync->state($bus['name'])] : []),
         ], $this->buses->all());
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function manageBus(Connection $connection, callable $change): array
+    private function manageBus(?Connection $connection, callable $change): array
     {
-        if ($connection->isAi()) {
+        if ($connection?->isAi()) {
             throw BusException::refused('Buses are managed by the user (aibus bus:* or the TUI), not by an agent.');
         }
         $change();
@@ -435,9 +470,9 @@ class Api
 
     /**
      * @param  array<string, mixed>  $params
-     * @return array<string, mixed>
+     * @return array<string, mixed>|Deferred
      */
-    private function post(Connection $connection, string $method, array $params): array
+    private function post(Connection $connection, string $method, array $params): array|Deferred
     {
         $agent = $this->writer($connection, $params);
         $bus = $this->busOf($params);
@@ -453,15 +488,323 @@ class Api
             throw BusException::refused("aibus posts {$draft->type} itself.");
         }
 
+        $this->posting = true;
         try {
             $posted = $this->store->post($bus, $draft, $agent);
         } catch (BusException $exception) {
             $this->store->logActivity($bus, $agent, $method, false);
             throw $exception;
+        } finally {
+            $this->posting = false;
         }
         $this->touch($connection, $params);
 
-        return $posted->toArray();
+        if ($posted->remoteState !== BusStore::PENDING) {
+            return $posted->toArray();
+        }
+
+        $answer = fn () => [...$posted->toArray(), 'remote' => $this->remoteAnswer($posted)];
+
+        return $this->later($this->remoteSync->sync($bus)->then($answer), self::REMOTE_POST_SECONDS, $answer);
+    }
+
+    /**
+     * What happened to a post on a remote bus: sent (with the remote's seq), refused by the remote (it does not count),
+     * or queued (sent when the remote can be reached).
+     *
+     * @return array<string, mixed>
+     */
+    private function remoteAnswer(Posted $posted): array
+    {
+        $state = $this->store->remoteState($posted->event) ?? ['state' => BusStore::PENDING, 'seq' => null, 'problems' => []];
+
+        return match ($state['state']) {
+            BusStore::SENT => ['state' => 'sent', 'seq' => $state['seq']],
+            BusStore::REFUSED => [
+                'state' => 'refused',
+                'problems' => $state['problems'],
+                'note' => 'The remote refused this message, so it does not count (for a claim: someone else was first). Read the item again with bus_get.',
+            ],
+            default => [
+                'state' => 'queued',
+                'note' => 'Not sent yet'.(($error = $this->remoteSync->state($posted->bus)['error'] ?? null) !== null ? ": {$error}" : '.').' aibus sends it as soon as the remote can be reached.',
+            ],
+        };
+    }
+
+    /**
+     * Adds a bus. With `remote` (a driver) and its `settings` the bus lives on that remote: the remote is asked first
+     * whose credentials these are, and that handle is the <user> every writer on the bus must have.
+     *
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>|Deferred
+     */
+    private function addBus(Connection $connection, array $params): array|Deferred
+    {
+        $name = (string) ($params['name'] ?? '');
+        $driver = isset($params['remote']) && $params['remote'] !== '' ? (string) $params['remote'] : null;
+        if ($driver === null) {
+            return $this->manageBus($connection, fn () => $this->buses->add($name));
+        }
+
+        $this->requireUser($connection, 'Buses are managed by the user (aibus bus:* or the TUI), not by an agent.');
+        $this->buses->checkNew($name);
+        $settings = $this->drivers->check($driver, (array) ($params['settings'] ?? []), $name);
+
+        $added = $this->remoteSync->identify($driver, $settings, $name)->then(function (RemoteIdentity $identity) use ($name, $driver, $settings) {
+            $remote = $this->withHandle(new BusRemote($name, $driver, $settings, ''), $identity);
+            $this->manageBus(null, fn () => $this->buses->add($name, $remote));
+            $this->remoteSync->sync($name);
+
+            return ['buses' => $this->busList(), 'remote' => $this->shownRemote($remote), ...$this->identity($identity, $remote)];
+        });
+
+        return $this->later($added, self::REMOTE_CALL_SECONDS, fn () => throw BusException::unavailable('The remote did not answer in time. Nothing was added.'));
+    }
+
+    /**
+     * A remote bus's remote: the driver, where, the settings (secrets as …last4), the sync state, and a check of the
+     * credentials.
+     *
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>|Deferred
+     */
+    private function busRemote(Connection $connection, array $params): array|Deferred
+    {
+        $this->requireUser($connection, 'Only the user looks at a bus\'s remote settings (aibus bus:remote).');
+        $remote = $this->remoteOf($this->busOf($params));
+
+        $checked = $this->remoteSync->identify($remote->driver, $remote->settings, $remote->bus)
+            ->then(fn (RemoteIdentity $identity) => [...$this->shownRemote($remote), ...$this->identity($identity, $remote)]);
+
+        return $this->later($checked, self::REMOTE_CALL_SECONDS, fn () => throw BusException::unavailable('The remote did not answer in time.'));
+    }
+
+    /**
+     * Changes settings of a bus's remote (a new token, another URL). An empty value removes an optional setting.
+     * The new settings are checked with the remote before they are stored.
+     *
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>|Deferred
+     */
+    private function setBusRemote(Connection $connection, array $params): array|Deferred
+    {
+        $this->requireUser($connection, 'Buses are managed by the user (aibus bus:* or the TUI), not by an agent.');
+        $bus = $this->busOf($params);
+        $remote = $this->buses->remoteOf($bus);
+        if ($remote === null) {
+            // A local bus gets a remote: only while it has no messages, which would stay on this laptop only.
+            $driver = (string) ($params['remote'] ?? '');
+            if ($driver === '') {
+                throw BusException::invalid("'{$bus}' is a local bus: give the driver (remote) to put it on a remote.");
+            }
+            if ($this->buses->hasMessages($bus)) {
+                throw BusException::refused("Bus '{$bus}' already has messages, which are only on this laptop. Add a new bus for the remote instead.");
+            }
+            $this->drivers->get($driver);
+            $remote = new BusRemote($bus, $driver, [], '');
+        } elseif (isset($params['remote']) && $params['remote'] !== '' && $params['remote'] !== $remote->driver) {
+            throw BusException::refused("Bus '{$bus}' is on {$remote->driver}. Remove its remote first to use another driver.");
+        }
+        $isNew = $remote->handle === '';
+        $settings = $this->drivers->check($remote->driver, [...$remote->settings, ...(array) ($params['settings'] ?? [])], $remote->bus);
+
+        $changed = $this->remoteSync->identify($remote->driver, $settings, $remote->bus)->then(function (RemoteIdentity $identity) use ($remote, $settings, $isNew) {
+            $updated = $this->withHandle(new BusRemote($remote->bus, $remote->driver, $settings, ''), $identity);
+            $this->buses->setRemote($remote->bus, $updated);
+            $this->emit('bus.changed', ['buses' => $this->busList()]);
+            $this->remoteSync->sync($remote->bus);
+            $warnings = ! $isNew && $remote->handle !== $updated->handle
+                ? ["These credentials belong to {$updated->handle}, the old ones to {$remote->handle}: writers on this bus are now <ai>@{$updated->handle}."]
+                : [];
+            $identity = $this->identity($identity, $updated);
+
+            return [...$this->shownRemote($updated), ...$identity, 'warnings' => [...$warnings, ...$identity['warnings']]];
+        });
+
+        return $this->later($changed, self::REMOTE_CALL_SECONDS, fn () => throw BusException::unavailable('The remote did not answer in time. Nothing was changed.'));
+    }
+
+    /**
+     * Makes a remote bus local again. Its messages stay; what was not sent yet stays on this laptop only.
+     *
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    private function removeBusRemote(Connection $connection, array $params): array
+    {
+        $this->requireUser($connection, 'Buses are managed by the user (aibus bus:* or the TUI), not by an agent.');
+        $remote = $this->remoteOf($this->busOf($params));
+
+        return $this->manageBus($connection, fn () => $this->buses->setRemote($remote->bus, null));
+    }
+
+    private function remoteOf(string $bus): BusRemote
+    {
+        return $this->buses->remoteOf($bus) ?? throw BusException::invalid("'{$bus}' is a local bus; it has no remote.");
+    }
+
+    private function withHandle(BusRemote $remote, RemoteIdentity $identity): BusRemote
+    {
+        if ($identity->handle === '' || AgentId::tryParse("claude@{$identity->handle}") === null) {
+            throw BusException::refused("The remote did not give a usable name for these credentials ('{$identity->handle}').");
+        }
+
+        return new BusRemote($remote->bus, $remote->driver, $remote->settings, $identity->handle);
+    }
+
+    /**
+     * Whose the credentials are, and what does not match this aibus.
+     *
+     * @return array{name: string, handle: string, warnings: list<string>}
+     */
+    private function identity(RemoteIdentity $identity, BusRemote $remote): array
+    {
+        $person = (string) config('aibus.person');
+        $warnings = [];
+        if ($remote->handle !== '' && $remote->handle !== $identity->handle) {
+            $warnings[] = "The credentials now belong to {$identity->handle}, but this bus was set up for {$remote->handle}. Set them again with aibus bus:remote {$remote->bus}.";
+        }
+        if ($identity->handle !== $person) {
+            $warnings[] = "aibus's person is '{$person}' but the remote knows you as '{$identity->handle}': posts from the TUI and the CLI (user@{$person}) will be refused. Set AIBUS_PERSON={$identity->handle}, and let your AIs name themselves <ai>@{$identity->handle}.";
+        }
+        if ($identity->canUseBus === false) {
+            $warnings[] = "These credentials may not use this bus on the remote ({$this->drivers->get($remote->driver)->where($remote->settings, $remote->bus)}).";
+        }
+
+        return ['name' => $identity->name, 'handle' => $identity->handle, 'warnings' => $warnings];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function shownRemote(BusRemote $remote): array
+    {
+        return [
+            'bus' => $remote->bus,
+            'driver' => $remote->driver,
+            'where' => $this->drivers->get($remote->driver)->where($remote->settings, $remote->bus),
+            'settings' => $this->drivers->shown($remote->driver, $remote->settings),
+            'sync' => $this->remoteSync->state($remote->bus),
+        ];
+    }
+
+    /**
+     * Syncs one remote bus, or all of them, now.
+     *
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>|Deferred
+     */
+    private function sync(array $params): array|Deferred
+    {
+        $states = fn () => ['remotes' => $this->remoteSync->states()];
+
+        if (isset($params['bus']) && $params['bus'] !== '') {
+            $bus = $this->busOf($params);
+            if ($this->buses->remoteOf($bus) === null) {
+                throw BusException::invalid("'{$bus}' is a local bus; there is nothing to sync.");
+            }
+            $done = $this->remoteSync->sync($bus);
+        } else {
+            $done = $this->remoteSync->syncAll();
+        }
+
+        return $this->later($done->then($states), self::REMOTE_CALL_SECONDS, $states);
+    }
+
+    /**
+     * An answer from a promise: at once when it is already settled, otherwise later. When it takes longer than the
+     * given seconds, `$onTimeout` gives the answer (or throws).
+     *
+     * @param  PromiseInterface<array<string, mixed>>  $promise
+     * @param  Closure(): array<string, mixed>  $onTimeout
+     * @return array<string, mixed>|Deferred
+     */
+    private function later(PromiseInterface $promise, float $seconds, Closure $onTimeout): array|Deferred
+    {
+        $deferred = new Deferred;
+        $settled = false;
+        $value = null;
+        $error = null;
+
+        $promise->then(function (array $answer) use (&$settled, &$value, $deferred) {
+            if (! $settled) {
+                $settled = true;
+                $value = $answer;
+                $deferred->resolve($answer);
+            }
+        }, function (Throwable $failure) use (&$settled, &$error, $deferred) {
+            if (! $settled) {
+                $settled = true;
+                $error = self::asBusException($failure);
+                $deferred->reject($error);
+            }
+        });
+
+        if ($settled) {
+            return $error !== null ? throw $error : (array) $value;
+        }
+
+        $cancel = $this->timers->after($seconds, function () use (&$settled, $deferred, $onTimeout) {
+            if ($settled) {
+                return;
+            }
+            $settled = true;
+            try {
+                $deferred->resolve($onTimeout());
+            } catch (BusException $exception) {
+                $deferred->reject($exception);
+            }
+        });
+        $deferred->onCancel($cancel);
+
+        return $deferred;
+    }
+
+    private static function asBusException(Throwable $failure): BusException
+    {
+        return match (true) {
+            $failure instanceof BusException => $failure,
+            $failure instanceof RemoteError => new BusException($failure->final ? 'refused' : 'unavailable', $failure->getMessage(), $failure->problems),
+            default => new BusException('internal', 'The call to the remote failed ('.$failure::class.').'),
+        };
+    }
+
+    /**
+     * Sync news goes to the subscribers (never with message text).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function remoteEvent(string $event, array $data): void
+    {
+        $this->emit($event, $data, isset($data['bus']) ? (string) $data['bus'] : null);
+
+        if ($event === 'remote.refused' && isset($data['id'])) {
+            $this->tellRefused((string) $data['bus'], (string) $data['id'], (string) $data['writer']);
+        }
+    }
+
+    /**
+     * The remote refused a message (a claim that came second): the writer's waiting sessions are woken with that item,
+     * so the agent reads it again instead of going on as if its message counted.
+     */
+    private function tellRefused(string $bus, string $id, string $writer): void
+    {
+        foreach ($this->waits as $key => $wait) {
+            $session = $this->sessions[$wait['session']] ?? null;
+            if ($session === null || (string) $session->agent !== $writer || ! isset($session->watching[$bus])) {
+                continue;
+            }
+            unset($this->waits[$key]);
+            $wait['deferred']->resolve(['agent' => $writer, 'new' => [['bus' => $bus, 'id' => $id, 'refused' => true]]]);
+        }
+    }
+
+    private function requireUser(Connection $connection, string $why): void
+    {
+        if ($connection->isAi() || $connection->kind === 'wait') {
+            throw BusException::refused($why);
+        }
     }
 
     /**
@@ -479,6 +822,9 @@ class Api
     private function posted(Posted $posted): void
     {
         $this->emit('message.posted', $posted->toArray(), $posted->bus);
+        if ($posted->remoteState === BusStore::PENDING && ! $this->posting) {
+            $this->remoteSync->sync($posted->bus);
+        }
         $this->afterPost($posted);
     }
 

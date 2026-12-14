@@ -140,6 +140,29 @@ final class Database
                     'name' => 'local', 'is_default' => true, 'remote' => null, 'settings' => null, 'created_at' => now(),
                 ]);
             },
+
+            // Remote buses: a bus can have one remote, set up with a driver (config aibus.remote_drivers) and that
+            // driver's settings. Events get the remote's order and ref, and each remote bus a cursor.
+            2 => function () use ($schema) {
+                $schema()->table('buses', function (Blueprint $table) {
+                    $table->text('remote_settings')->nullable();
+                    $table->string('remote_handle')->nullable();
+                });
+
+                $schema()->table('events', function (Blueprint $table) {
+                    $table->unsignedBigInteger('remote_seq')->nullable();
+                    $table->string('remote_ref')->nullable();
+                    $table->string('client_ref')->nullable();
+                    $table->text('remote_error')->nullable();
+                    $table->unique(['bus', 'remote_seq']);
+                });
+
+                $schema()->create('remote_cursors', function (Blueprint $table) {
+                    $table->string('bus')->primary();
+                    $table->text('cursor')->nullable();
+                    $table->timestamp('synced_at')->nullable();
+                });
+            },
         ];
     }
 }

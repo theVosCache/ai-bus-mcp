@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace App\Server;
 
+use App\Bus\BusException;
 use Closure;
 
 /**
- * An answer that comes later (a long-poll). The server keeps the request open; `resolve` sends the answer.
+ * An answer that comes later (a long-poll, a call to a remote). The server keeps the request open; `resolve` sends the
+ * answer, `reject` an error.
  */
 final class Deferred
 {
     private ?Closure $send = null;
+
+    private ?Closure $fail = null;
 
     private bool $done = false;
 
@@ -20,10 +24,22 @@ final class Deferred
 
     /**
      * @param  Closure(array<string, mixed>): void  $send
+     * @param  ?Closure(BusException): void  $fail
      */
-    public function bind(Closure $send): void
+    public function bind(Closure $send, ?Closure $fail = null): void
     {
         $this->send = $send;
+        $this->fail = $fail;
+    }
+
+    public function reject(BusException $error): void
+    {
+        if ($this->done || $this->fail === null) {
+            return;
+        }
+        $this->done = true;
+        ($this->fail)($error);
+        $this->cancel();
     }
 
     /**

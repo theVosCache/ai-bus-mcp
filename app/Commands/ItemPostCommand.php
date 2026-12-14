@@ -42,6 +42,7 @@ class ItemPostCommand extends Command
         }
 
         $this->info("Posted {$posted['bus']}/{$posted['id']}.");
+        $this->remoteResult($posted);
 
         return self::SUCCESS;
     }

@@ -24,6 +24,7 @@ class ItemCloseCommand extends Command
         }
 
         $this->info("Closed {$posted['bus']}/{$posted['id']}.");
+        $this->remoteResult($posted);
 
         return self::SUCCESS;
     }

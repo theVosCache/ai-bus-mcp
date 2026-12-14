@@ -28,10 +28,12 @@ use PhpTui\Tui\Widget\Direction;
 use PhpTui\Tui\Widget\HorizontalAlignment;
 use PhpTui\Tui\Widget\Widget;
 use RuntimeException;
+use Throwable;
 
 /**
  * `aibus tui`: manage the buses and watch what happens on them. Tabs: Open (the open items, Enter shows a thread),
- * Agents (who watches what, what they hold), History (recent events) and Buses (add, remove, default). It redraws when
+ * Agents (who watches what, what they hold), History (recent events) and Buses (add, remove, default; Enter shows a
+ * bus on its own screen, where its remote is set up). It redraws when
  * the server reports a change; it never polls. The user acts as user@<person>: close, reply, CHECK IN REQUEST.
  */
 final class BusScreen
@@ -61,6 +63,9 @@ final class BusScreen
 
     /** @var array<string, mixed>|null the item shown with its thread */
     private ?array $detail = null;
+
+    /** The bus shown on its own screen (Enter on the Buses tab). */
+    private ?BusView $busView = null;
 
     /** @var array{purpose: string, label: string, text: string, target: mixed}|null */
     private ?array $input = null;
@@ -164,6 +169,7 @@ final class BusScreen
             if ($this->detail !== null) {
                 $this->showDetail($this->detail['bus'], $this->detail['id']);
             }
+            $this->busView?->load();
             $result = TickResult::Redraw;
         }
 
@@ -180,7 +186,12 @@ final class BusScreen
         $char = $event instanceof CharKeyEvent ? $event->char : null;
         $code = $event instanceof CodedKeyEvent ? $event->code : null;
 
-        if ($this->input !== null) {
+        if ($this->busView !== null) {
+            if ($this->busView->handle($char, $code)) {
+                $this->busView = null;
+                $this->refresh();
+            }
+        } elseif ($this->input !== null) {
             $this->handleInput($char, $code);
         } elseif ($this->confirm !== null) {
             $this->handleConfirm($char, $code);
@@ -201,13 +212,13 @@ final class BusScreen
 
     public function build(): Widget
     {
-        $body = $this->detail !== null ? $this->detailWidget() : match ($this->tab) {
+        $body = $this->busView !== null ? $this->busView->widget() : ($this->detail !== null ? $this->detailWidget() : match ($this->tab) {
             self::OPEN => $this->openWidget(),
             self::CLOSED => $this->closedWidget(),
             self::AGENTS => $this->agentsWidget(),
             self::HISTORY => $this->historyWidget(),
             default => $this->busesWidget(),
-        };
+        });
 
         if ($this->confirm !== null) {
             $body = Theme::overlay($body, 'Confirm', $this->confirm['question']."\n\ny: yes   n: no");
@@ -240,6 +251,9 @@ final class BusScreen
 
     public function hint(): string
     {
+        if ($this->busView !== null) {
+            return $this->busView->hint();
+        }
         if ($this->detail !== null) {
             return 'Esc: back   c: close   r: reply (FYI)   R: resync';
         }
@@ -249,7 +263,7 @@ final class BusScreen
             self::CLOSED => 'Enter: thread',
             self::AGENTS => 'k: CHECK IN REQUEST',
             self::HISTORY => '←→: day   p: prune closed',
-            default => 'a: add   d: remove   s: make default',
+            default => 'Enter: bus and its remote   a: add   d: remove   s: make default',
         };
     }
 
@@ -294,6 +308,9 @@ final class BusScreen
         } elseif ($this->tab === self::AGENTS && $char === 'k') {
             $this->act('message.post', ['bus' => $row['bus'], 'type' => 'CHECK IN REQUEST', 'to' => $row['agent']], "Asked {$row['agent']} to check in on {$row['bus']}.");
         } elseif ($this->tab === self::BUSES) {
+            if ($code === KeyCode::Enter) {
+                $this->busView = new BusView($this->backend, $this->status, (string) $row['name']);
+            }
             match ($char) {
                 'a' => $this->input = ['purpose' => 'addBus', 'label' => 'New bus name', 'text' => '', 'target' => null],
                 'd' => $this->confirm = ['purpose' => 'removeBus', 'question' => "Remove bus '{$row['name']}' with everything on it?", 'target' => $row['name']],
@@ -459,10 +476,14 @@ final class BusScreen
     private function busesWidget(): Widget
     {
         $rows = array_map(fn (array $bus) => [
-            $bus['name'], $bus['default'] ? 'default' : '', $bus['kind'], implode(', ', $bus['watching']),
+            $bus['name'],
+            $bus['default'] ? 'default' : '',
+            $bus['where'] ?? 'local',
+            implode(', ', $bus['watching']),
+            isset($bus['sync']) ? BusView::syncLine($bus['sync']) : '',
         ], $this->buses);
 
-        return Theme::pane('Buses', $this->table(['Bus', 'Default', 'Kind', 'Watching'], $rows, self::BUSES, 'No buses.', [16, 9, 8, 0]));
+        return Theme::pane('Buses', $this->table(['Bus', 'Default', 'Where', 'Watching', 'Sync'], $rows, self::BUSES, 'No buses.', [16, 9, 44, 22, 0]));
     }
 
     /**
@@ -490,6 +511,11 @@ final class BusScreen
                     Span::fromString($indent),
                     Span::styled($event['writer'], Style::default()->fg($colour)->addModifier(Modifier::BOLD)),
                     Span::styled("  {$when}  #{$event['event']}", Theme::muted()),
+                    ...match ($event['remote'] ?? null) {
+                        'pending' => [Span::styled('  waiting to be sent', Style::default()->fg(AnsiColor::Yellow))],
+                        'refused' => [Span::styled('  refused by the remote: '.implode(' ', $event['remote_problems'] ?? []), Style::default()->fg(AnsiColor::Red))],
+                        default => [],
+                    },
                 );
                 foreach ($this->wrap((string) $event['text'], $width - mb_strlen($indent) - 2) as $textLine) {
                     $lines[] = Line::fromSpans(Span::fromString($indent), Span::styled('│ ', Style::default()->fg($colour)), Span::fromString($textLine));
@@ -661,6 +687,11 @@ final class BusScreen
     private function resync(): void
     {
         $before = $this->syncedAt;
+        try {
+            $this->backend->call('bus.sync');
+        } catch (Throwable) {
+            // The screen shows the remotes' errors on the Buses tab.
+        }
         $this->refresh();
         if ($this->detail !== null) {
             $this->showDetail($this->detail['bus'], $this->detail['id']);

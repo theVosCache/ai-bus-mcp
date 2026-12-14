@@ -26,10 +26,24 @@ class ItemShowCommand extends Command
         $this->line("{$item['bus']}/{$item['id']}  {$item['type']}  {$item['state']}".($item['holder'] ? "  held by {$item['holder']}" : ''));
         foreach ($item['thread'] as $event) {
             $this->newLine();
-            $this->line("<fg=gray>#{$event['event']} {$event['created_at']}</>");
+            $this->line("<fg=gray>#{$event['event']} {$event['created_at']}</>".self::remoteNote($event));
             $this->line($event['text']);
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * On a remote bus: what is not on the remote (yet).
+     *
+     * @param  array<string, mixed>  $event
+     */
+    public static function remoteNote(array $event): string
+    {
+        return match ($event['remote'] ?? null) {
+            'pending' => '  <fg=yellow>waiting to be sent</>',
+            'refused' => '  <fg=red>refused by the remote, does not count: '.implode(' ', $event['remote_problems'] ?? []).'</>',
+            default => '',
+        };
     }
 }

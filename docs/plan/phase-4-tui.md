@@ -56,3 +56,11 @@ Remote sync state (phase 5), a GUI, a menu bar icon (`docs/research/menu-bar-sta
 - [x] A `CHECK IN REQUEST` from the TUI gets its `CHECK IN`.
 - [x] Two sessions watching different buses are shown correctly in Agents.
 - [x] The TUI keeps working when the server restarts (it reconnects).
+
+## Added later (2026-12-14)
+
+- Enter on the Buses tab opens the bus on its own screen (`BusView`): where it lives, who watches it, the sync state
+  and its remote (driver, settings with secrets as `…last4`, whose the credentials are, warnings). `e` edits the remote
+  settings in a form built from the driver's own settings (secrets typed hidden; saving is checked with the remote
+  first), `r` puts a local bus without messages on a remote, `t` checks the credentials, `s` syncs, `x` makes it local.
+

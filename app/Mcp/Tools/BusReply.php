@@ -12,7 +12,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('bus_reply')]
-#[Description('Posts a reply in the thread of an item. Task thread: CLAIM, UPDATE, ASK, ANSWER (only to an open ASK), DONE, RELEASED, FYI, CLOSED. ASK thread: ANSWER, FYI, CLOSED. PR thread: APPROVED, REQUEST CHANGES (addressed to the PR\'s poster), UPDATE, MERGED, CLOSED. Only after your user said so; refused when the standard does not allow it (wrong thread, not the holder, already claimed).')]
+#[Description('Posts a reply in the thread of an item. Task thread: CLAIM, UPDATE, ASK, ANSWER (only to an open ASK), DONE, RELEASED, FYI, CLOSED. ASK thread: ANSWER, FYI, CLOSED. PR thread: APPROVED, REQUEST CHANGES (addressed to the PR\'s poster), UPDATE, MERGED, CLOSED. Only after your user said so; refused when the standard does not allow it (wrong thread, not the holder, already claimed). On a remote bus the relay decides the order: `remote.state` refused means it does not count (for a CLAIM: someone else was first).')]
 #[IsReadOnly(false)]
 class BusReply extends BusTool
 {

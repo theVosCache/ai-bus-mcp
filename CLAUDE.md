@@ -9,8 +9,9 @@ needs before it starts and how it is validated. Read both before building a feat
 Status: phases 0, 1 and 2 are done: the standard as code (`app/Standard/V1`), the server (`aibus serve:start`), local
 buses in SQLite, sessions and watching, the MCP bus tools and the CLI. Phase 2.5 is built: the skill (`aibus skill:show`,
 `skill:install`, `standard`, `bus_standard`). Phase 3 is built: the doorbell (`aibus wait`,
-`bus_wait`), automatic `CHECK IN`, the watching rules and `service:install`. Phase 4 is built: `aibus tui`. Not built yet: the Slack
-remote (5).
+`bus_wait`), automatic `CHECK IN`, the watching rules and `service:install`. Phase 4 is built: `aibus tui`. The relay
+remote is built as the first remote driver: `bus:add --remote=relay`, `bus:remote`, `bus:drivers`, `bus:sync`. Not
+built yet: a Slack driver (5).
 
 - `../mdvrc-v2` is the reference for conventions (MCP layout, build, test helpers, `AtomicFile`, TUI pieces). It is
   **read-only**: read it, never edit, commit or push there. Copy what is needed; do not depend on it.
@@ -68,9 +69,27 @@ remote (5).
   itself (a test checks every tool and type is named). `skill:install` only replaces files carrying
   `SkillText::MARKER`.
 
+## Remote buses (drivers)
+- A bus has at most one remote, set when the bus is added: a driver name (`buses.remote`), that driver's settings
+  (`buses.remote_settings`, secrets included) and the handle the remote gave for them (`buses.remote_handle`). There
+  is no separate list of remotes.
+- Drivers are listed in config `aibus.remote_drivers` (name => class implementing `App\Remote\RemoteDriver`: its
+  settings, checks, `where` and `connect`). The rest of aibus only knows `App\Remote\Remote` (identify, push, pull
+  with an opaque cursor) and its value objects; nothing outside `app/Remote/Drivers/<Name>` knows a driver's details.
+  The relay driver is `app/Remote/Drivers/Relay` (`react/http`, system lookup for `*.test`, optional CA file).
+- `RemoteSync`: one sync per bus at a time, outbox in order, then pull after the cursor. A remote bus is a cache plus
+  outbox: events carry `remote_state` (`pending`, `sent`, `received`, `refused`), `remote_seq` (the remote's order),
+  `remote_ref`, `client_ref`, `remote_error`. Threads replay in the remote's order; `BusStore::rebuildItem()`
+  recomputes an item. Pulled events go through `BusStore::receive()`, which fires the post listeners.
+- Never log or print a secret setting; lists show `…last4`. Tests use `Tests\Support\FakeRelay` (an in-memory
+  driver, registered in config `aibus.remote_drivers`) or `startFakeRelay()` (the relay API over HTTP with `php -S`,
+  used with the real relay driver), never a real relay.
+
 ## TUI (phase 4)
 - `aibus tui` is `App\Tui\BusScreen` on php-tui, run by `App\Tui\TerminalRunner` (copied and trimmed from
   mdvrc-v2, as are `Theme`, `StatusMessage` and `TickResult`). It is a client of the API only (`App\Tui\Backend`).
+- Enter on the Buses tab opens `App\Tui\BusView`: the bus, its watchers and its remote. The remote settings form is
+  built from the driver's settings (`remote.drivers`), so every driver works there; secrets are typed hidden.
 - Tests drive the screen with `Tests\Support\ApiBackend` (an in-process Api) and read it with `renderWidget()`.
 
 ## MCP server (`laravel/mcp`)
@@ -104,7 +123,7 @@ remote (5).
 ## Conventions
 - PHP 8.3+, PSR-12 via Pint, 4-space indent. Classes `StudlyCase`, methods and variables `camelCase`.
 - Commands live in `app/Commands`. Every command gets a test in `tests/Feature` (`FooCommand` → `FooCommandTest`).
-- Commands are grouped by what they act on (`bus:`, `item:`, `serve:`, `service:`, `skill:`); only `tui` and `wait`
-  stay at the top level (`wait` is the command agents run). The class name follows the name: `item:list` →
+- Commands are grouped by what they act on (`bus:`, `item:`, `serve:`, `service:`, `skill:`); only `tui`
+  and `wait` stay at the top level (`wait` is the command agents run). The class name follows the name: `item:list` →
   `ItemListCommand`.
 - Write files that matter atomically (temp file + rename).

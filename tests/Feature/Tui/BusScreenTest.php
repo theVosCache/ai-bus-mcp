@@ -3,8 +3,15 @@
 declare(strict_types=1);
 
 use App\Bus\BusException;
+use App\Bus\BusStore;
+use App\Remote\RemoteSync;
 use App\Server\Api;
 use App\Server\Connection;
+use App\Standard\V1\AgentId;
+use App\Standard\V1\Message;
+use App\Standard\V1\MessageFormat;
+use App\Standard\V1\MessageId;
+use App\Standard\V1\MessageType;
 use App\Tui\Backend;
 use App\Tui\BusScreen;
 use App\Tui\TickResult;
@@ -13,6 +20,7 @@ use PhpTui\Term\Event\CodedKeyEvent;
 use PhpTui\Term\KeyCode;
 use PhpTui\Term\KeyModifiers;
 use Tests\Support\ApiBackend;
+use Tests\Support\FakeRelay;
 
 beforeEach(function () {
     useBusDatabase();
@@ -319,4 +327,49 @@ it('does not take other Control keys for the plain letter', function () {
     $this->screen->handle(CharKeyEvent::new('r', KeyModifiers::CONTROL));
 
     expect(($this->text)())->not->toContain('Close local/')->not->toContain('FYI reply to');
+});
+
+it('shows where each bus lives and a remote bus\'s sync state, and syncs the remotes on R', function () {
+    $relay = new FakeRelay('matthijs', ['team']);
+    config(['aibus.remote_drivers' => ['relay' => FakeRelay::class]]);
+    app()->instance(FakeRelay::class, $relay);
+    app()->forgetInstance(RemoteSync::class);
+    app()->forgetInstance(BusStore::class);
+    $api = app()->make(Api::class);
+    $backend = new ApiBackend($api, 960);
+    $backend->call('bus.add', ['name' => 'team', 'remote' => 'relay', 'settings' => ['url' => 'https://relay.example.com', 'token' => 'token-1234']]);
+    $screen = new BusScreen($backend);
+    foreach ([KeyCode::Tab, KeyCode::Tab, KeyCode::Tab, KeyCode::Tab] as $key) {
+        $screen->handle(CodedKeyEvent::new($key));
+    }
+
+    $pulls = $relay->pulls;
+    $screen->handle(CharKeyEvent::new('R'));
+
+    expect(renderWidget($screen->build(), 160))->toContain('Where')->toContain('relay: https://relay.example.com · team')->toContain('0 waiting')
+        ->and($relay->pulls)->toBe($pulls + 1);
+});
+
+it('marks a message the remote refused in the thread', function () {
+    $relay = new FakeRelay('matthijs', ['team']);
+    config(['aibus.remote_drivers' => ['relay' => FakeRelay::class]]);
+    app()->instance(FakeRelay::class, $relay);
+    app()->forgetInstance(RemoteSync::class);
+    app()->forgetInstance(BusStore::class);
+    $api = app()->make(Api::class);
+    $backend = new ApiBackend($api, 970);
+    $backend->call('bus.add', ['name' => 'team', 'remote' => 'relay', 'settings' => ['url' => 'https://relay.example.com', 'token' => 'token-1234']]);
+    $relay->pushFromElsewhere('team', (new MessageFormat)->render(new Message(MessageType::Task, project: 'webshop-api', tldr: 'Add a health check', body: 'Do it.', signer: AgentId::parse('claude@anna'), id: new MessageId('TK-FFFFFF'))), 'anna');
+    $backend->call('bus.sync');
+    $relay->pushFromElsewhere('team', (new MessageFormat)->render(new Message(MessageType::Claim, project: 'webshop-api', tldr: 'Mine', signer: AgentId::parse('codex@anna'), id: new MessageId('TK-FFFFFF'))), 'anna');
+    $codex = new Connection(971, fn () => null);
+    $api->connected($codex);
+    $api->handle($codex, 'hello', ['client' => 'mcp', 'ai' => 'codex']);
+    $api->handle($codex, 'message.reply', ['bus' => 'team', 'id' => 'TK-FFFFFF', 'type' => 'CLAIM', 'tldr' => 'I take it']);
+
+    $screen = new BusScreen($backend);
+    $screen->showItem('team', 'TK-FFFFFF');
+
+    expect(renderWidget($screen->build(), 160, 40))->toContain('held by codex@anna')
+        ->toContain('refused by the remote: This task is already claimed by codex@anna.');
 });

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Bus;
 
+use App\Remote\RemoteEvent;
 use App\Standard\V1\AgentId;
 use App\Standard\V1\BusChecks;
 use App\Standard\V1\HeaderShape;
@@ -20,6 +21,7 @@ use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 /**
  * Everything on the buses: posting (checked against the standard and the thread), items and their threads, seen
@@ -30,6 +32,18 @@ final class BusStore
 {
     /** Types aibus posts itself; they do not count for the rate limit. */
     private const OWN_TYPES = ['JOINED', 'LEFT', 'CHECK IN'];
+
+    /** The remote state of an event on a remote bus: waiting to be sent, sent, read from the remote, or refused by it. */
+    public const PENDING = 'pending';
+
+    public const SENT = 'sent';
+
+    public const RECEIVED = 'received';
+
+    public const REFUSED = 'refused';
+
+    /** The order of a thread: what the remote ordered first (its seq), then what is still waiting, as posted. */
+    private const ORDER = 'remote_seq is null, remote_seq, id';
 
     /** @var list<Closure(Posted): void> */
     private array $listeners = [];
@@ -113,6 +127,11 @@ final class BusStore
             $depth = $type === MessageType::Task ? $this->referencedDepth($bus, $refs) : null;
             $problems = [...$problems, ...$this->checks->check($message, $this->buses->kind($bus), $thread, $depth)];
 
+            $handle = $this->remoteHandle($bus);
+            if ($handle !== null && $writer->user !== $handle) {
+                $problems[] = "Bus '{$bus}' is on a remote where you post as {$handle}: your id must end in @{$handle}, not @{$writer->user}.".($writer->isPerson() ? ' Set AIBUS_PERSON to '.$handle.'.' : " Call bus_session with agent set to {$writer->ai}@{$handle}.");
+            }
+
             if (! in_array($type->value, self::OWN_TYPES, true) && $this->postsInLastHour($bus, $writer) >= (int) config('aibus.rate_per_hour')) {
                 $problems[] = 'You posted '.config('aibus.rate_per_hour').' messages on this bus in the last hour; that is the limit. Ask your user before posting more.';
             }
@@ -130,7 +149,7 @@ final class BusStore
      */
     public function thread(string $bus, MessageId $id): ?Thread
     {
-        $texts = $this->db()->table('events')->where('bus', $bus)->where('item_id', $id->value)->orderBy('id')->pluck('text');
+        $texts = $this->threadEvents($bus, $id->value)->pluck('text');
         if ($texts->isEmpty()) {
             return null;
         }
@@ -156,7 +175,7 @@ final class BusStore
 
         return [
             ...$this->itemArray($item),
-            'thread' => $this->db()->table('events')->where('bus', $bus)->where('item_id', $item->id)->orderBy('id')->get()
+            'thread' => $this->db()->table('events')->where('bus', $bus)->where('item_id', $item->id)->orderByRaw(self::ORDER)->get()
                 ->map(fn ($event) => $this->eventArray($event))->all(),
         ];
     }
@@ -401,11 +420,271 @@ final class BusStore
         ]);
     }
 
+    /**
+     * The next event on a remote bus that waits to be sent, oldest first.
+     */
+    public function nextPending(string $bus): ?object
+    {
+        return $this->db()->table('events')->where('bus', $bus)->where('remote_state', self::PENDING)->orderBy('id')->first();
+    }
+
+    public function pendingCount(string $bus): int
+    {
+        return $this->db()->table('events')->where('bus', $bus)->where('remote_state', self::PENDING)->count();
+    }
+
+    /**
+     * The remote state of one event (null for an event on a local bus or one that is gone).
+     *
+     * @return array{state: string, seq: ?int, ref: ?string, problems: list<string>}|null
+     */
+    public function remoteState(int $event): ?array
+    {
+        $row = $this->db()->table('events')->where('id', $event)->first(['remote_state', 'remote_seq', 'remote_ref', 'remote_error']);
+        if ($row === null || $row->remote_state === null) {
+            return null;
+        }
+
+        return [
+            'state' => (string) $row->remote_state,
+            'seq' => $row->remote_seq !== null ? (int) $row->remote_seq : null,
+            'ref' => $row->remote_ref !== null ? (string) $row->remote_ref : null,
+            'problems' => $row->remote_error !== null ? array_values((array) json_decode((string) $row->remote_error, true)) : [],
+        ];
+    }
+
+    /**
+     * The remote stored the event: it gets the remote's order and ref. When a pull already brought it in (it was sent
+     * before and the answer got lost), the copy that came in is dropped.
+     */
+    public function markSent(int $event, RemoteEvent $stored): void
+    {
+        $seq = $stored->order;
+        $this->db()->transaction(function () use ($event, $seq, $stored) {
+            $row = $this->db()->table('events')->where('id', $event)->first();
+            if ($row === null) {
+                return;
+            }
+            $this->db()->table('events')->where('bus', $row->bus)->where('remote_seq', $seq)->where('id', '!=', $event)->delete();
+            $this->db()->table('events')->where('id', $event)->update(['remote_state' => self::SENT, 'remote_seq' => $seq, 'remote_ref' => $stored->ref, 'remote_error' => null]);
+            if ($row->item_id !== null) {
+                $this->rebuildItem($row->bus, $row->item_id);
+            }
+        });
+    }
+
+    /**
+     * The remote refused the event for good (a thread rule it decided, such as a claim that came second). The event
+     * stays, marked with the reasons, and no longer counts for its item.
+     *
+     * @param  list<string>  $problems
+     */
+    public function markRefused(int $event, array $problems): ?object
+    {
+        return $this->db()->transaction(function () use ($event, $problems) {
+            $row = $this->db()->table('events')->where('id', $event)->first();
+            if ($row === null) {
+                return null;
+            }
+            $this->db()->table('events')->where('id', $event)->update(['remote_state' => self::REFUSED, 'remote_error' => json_encode(array_values($problems))]);
+            $this->logActivity($row->bus, $row->writer, 'refused '.$row->type, false, $event);
+            if ($row->item_id !== null) {
+                $this->rebuildItem($row->bus, $row->item_id);
+            }
+
+            return $row;
+        });
+    }
+
+    /**
+     * How far a remote bus has been read: the driver's cursor (null: nothing read yet).
+     */
+    public function cursor(string $bus): ?string
+    {
+        $cursor = $this->db()->table('remote_cursors')->where('bus', $bus)->value('cursor');
+
+        return $cursor !== null ? (string) $cursor : null;
+    }
+
+    public function syncedAt(string $bus): ?string
+    {
+        $at = $this->db()->table('remote_cursors')->where('bus', $bus)->value('synced_at');
+
+        return $at !== null ? Carbon::parse($at)->toIso8601String() : null;
+    }
+
+    /**
+     * Events read from the remote: stored in the remote's order, items rebuilt, and the cursor moved on, in one
+     * transaction. An event this server already has (by its order) is skipped. Type, id and writer come from the
+     * text. The post listeners hear about each new one, as for a local post.
+     *
+     * @param  list<RemoteEvent>  $events
+     * @return int how many were new
+     */
+    public function receive(string $bus, array $events, string $cursor): int
+    {
+        return $this->db()->transaction(function () use ($bus, $events, $cursor) {
+            $new = 0;
+            foreach ($events as $event) {
+                if ($event->order <= 0 || $event->text === '' || $this->db()->table('events')->where('bus', $bus)->where('remote_seq', $event->order)->exists()) {
+                    continue;
+                }
+                $message = $this->format->parse($event->text)->message;
+                $writer = $message?->writer();
+                if ($message === null || $writer === null) {
+                    // Not in the aibus standard: kept for nothing yet (a person's message on a chat remote is a later step).
+                    continue;
+                }
+
+                $itemId = $message->id?->value;
+                $addressedTo = $message->addressedTo !== null ? (string) $message->addressedTo : null;
+                $type = $message->type->value;
+                $id = (int) $this->db()->table('events')->insertGetId([
+                    'bus' => $bus,
+                    'item_id' => $itemId,
+                    'type' => $type,
+                    'writer' => (string) $writer,
+                    'addressed_to' => $addressedTo,
+                    'text' => $event->text,
+                    'remote_state' => self::RECEIVED,
+                    'remote_seq' => $event->order,
+                    'remote_ref' => $event->ref,
+                    'created_at' => $event->createdAt !== null ? Carbon::parse($event->createdAt) : now(),
+                ]);
+                if ($itemId !== null) {
+                    $this->rebuildItem($bus, $itemId);
+                }
+                $this->logActivity($bus, $writer, 'receive '.$type, true, $id);
+                $new++;
+
+                $posted = new Posted($bus, $id, $itemId, $type, (string) $writer, $addressedTo, $event->text, self::RECEIVED);
+                $this->db()->afterCommit(function () use ($posted) {
+                    foreach ($this->listeners as $listener) {
+                        $listener($posted);
+                    }
+                });
+            }
+
+            $this->db()->table('remote_cursors')->updateOrInsert(['bus' => $bus], ['cursor' => $cursor, 'synced_at' => now()]);
+
+            return $new;
+        });
+    }
+
+    /**
+     * Records a sync that brought nothing new.
+     */
+    public function touchCursor(string $bus): void
+    {
+        $this->db()->table('remote_cursors')->updateOrInsert(['bus' => $bus], ['synced_at' => now()]);
+    }
+
+    /**
+     * Rebuilds an item from its thread in the remote's order, leaving out refused events and replies the thread does
+     * not allow (they wait to be refused by the remote). Removes the item when nothing of it is left.
+     */
+    public function rebuildItem(string $bus, string $id): void
+    {
+        $events = $this->threadEvents($bus, $id)->get();
+        $thread = null;
+        $opening = null;
+        $last = 0;
+        foreach ($events as $event) {
+            $message = $this->format->parse((string) $event->text)->message;
+            if ($message === null) {
+                continue;
+            }
+            if ($thread === null) {
+                if (! $message->type->opensThread() || ! $message->isOpening()) {
+                    continue;
+                }
+                $thread = Thread::open($message);
+                $opening = $event;
+            } else {
+                try {
+                    $thread = $thread->with($message);
+                } catch (InvalidArgumentException) {
+                    continue;
+                }
+            }
+            $last = max($last, (int) $event->id);
+        }
+
+        if ($thread === null || $opening === null) {
+            $this->db()->table('items')->where('bus', $bus)->where('id', $id)->delete();
+
+            return;
+        }
+
+        $existing = $this->db()->table('items')->where('bus', $bus)->where('id', $id)->first();
+        $finished = $thread->state->isFinished();
+        $row = [
+            'type' => $thread->opening->type->value,
+            'state' => $thread->state->value,
+            'poster' => (string) $thread->opening->writer(),
+            'addressed_to' => $thread->opening->addressedTo !== null ? (string) $thread->opening->addressedTo : null,
+            'holder' => $thread->holder !== null ? (string) $thread->holder : null,
+            'project' => $thread->opening->project,
+            'tldr' => (string) $thread->opening->tldr,
+            'last_event' => $last,
+            'updated_at' => now(),
+            'finished_at' => $finished ? ($existing->finished_at ?? now()) : null,
+        ];
+
+        if ($existing === null) {
+            $depth = $thread->opening->type === MessageType::Task ? $this->referencedDepth($bus, $thread->opening->refs) : null;
+            $this->db()->table('items')->insert([
+                ...$row,
+                'bus' => $bus,
+                'id' => $id,
+                'depth' => BusChecks::chainDepth($depth),
+                'created_at' => $opening->created_at,
+            ]);
+        } else {
+            $this->db()->table('items')->where('bus', $bus)->where('id', $id)->update($row);
+        }
+    }
+
+    private function threadEvents(string $bus, string $id): Builder
+    {
+        return $this->db()->table('events')->where('bus', $bus)->where('item_id', $id)
+            ->where(fn ($query) => $query->whereNull('remote_state')->orWhere('remote_state', '!=', self::REFUSED))
+            ->orderByRaw(self::ORDER);
+    }
+
+    private function remoteHandle(string $bus): ?string
+    {
+        return $this->buses->remoteOf($bus)?->handle;
+    }
+
+    /**
+     * The remote's ref of an item's opening message, once the remote has it (a reply is sent under it).
+     */
+    public function openingRef(string $bus, ?string $item): ?string
+    {
+        if ($item === null) {
+            return null;
+        }
+        $ref = $this->threadEvents($bus, $item)->whereNotNull('remote_ref')->value('remote_ref');
+
+        return $ref !== null ? (string) $ref : null;
+    }
+
+    /**
+     * A reference for one push, unique across machines: the remote keeps it per person and bus to make a retry safe,
+     * and one person can push from several laptops.
+     */
+    private static function clientRef(): string
+    {
+        return 'aibus-'.bin2hex(random_bytes(12));
+    }
+
     private function append(string $bus, Message $message, ?Thread $thread, int $depth): Posted
     {
         $text = $this->format->render($message);
         $writer = (string) $message->writer();
         $now = now();
+        $remote = $this->buses->remoteOf($bus) !== null;
 
         $event = (int) $this->db()->table('events')->insertGetId([
             'bus' => $bus,
@@ -414,7 +693,8 @@ final class BusStore
             'writer' => $writer,
             'addressed_to' => $message->addressedTo !== null ? (string) $message->addressedTo : null,
             'text' => $text,
-            'remote_state' => null,
+            'remote_state' => $remote ? self::PENDING : null,
+            'client_ref' => $remote ? self::clientRef() : null,
             'created_at' => $now,
         ]);
 
@@ -448,7 +728,7 @@ final class BusStore
             }
         }
 
-        $posted = new Posted($bus, $event, $message->id?->value, $message->type->value, $writer, $message->addressedTo !== null ? (string) $message->addressedTo : null, $text);
+        $posted = new Posted($bus, $event, $message->id?->value, $message->type->value, $writer, $message->addressedTo !== null ? (string) $message->addressedTo : null, $text, $remote ? self::PENDING : null);
         $this->logActivity($bus, $writer, 'post '.$message->type->value, true, $event);
 
         $this->db()->afterCommit(function () use ($posted) {
@@ -555,6 +835,10 @@ final class BusStore
             'addressed_to' => $event->addressed_to,
             'text' => $event->text,
             'created_at' => Carbon::parse($event->created_at)->toIso8601String(),
+            ...($event->remote_state !== null ? [
+                'remote' => $event->remote_state,
+                'remote_problems' => $event->remote_error !== null ? (array) json_decode((string) $event->remote_error, true) : [],
+            ] : []),
         ];
     }
 

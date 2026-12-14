@@ -14,6 +14,7 @@ final readonly class Posted
         public string $writer,
         public ?string $addressedTo,
         public string $text,
+        public ?string $remoteState = null,
     ) {}
 
     /**

@@ -93,6 +93,39 @@ function serverClient(array $identity = ['client' => 'cli', 'name' => 'test']): 
 }
 
 /**
+ * A relay (API v1 over plain HTTP, backed by Tests\Support\FakeRelay) on a free local port. Stopped after the test.
+ *
+ * @return array{url: string, token: string, process: Process}
+ */
+function startFakeRelay(string $token = 'fake-relay-token-1234'): array
+{
+    $socket = stream_socket_server('tcp://127.0.0.1:0');
+    $port = (int) substr((string) stream_socket_get_name($socket, false), strrpos((string) stream_socket_get_name($socket, false), ':') + 1);
+    fclose($socket);
+
+    $state = config('aibus.home').DIRECTORY_SEPARATOR.'fake-relay.state';
+    $process = new Process([PHP_BINARY, '-S', "127.0.0.1:{$port}", base_path('tests/Support/fake-relay-router.php')], base_path(), [
+        'FAKE_RELAY_STATE' => $state,
+        'FAKE_RELAY_TOKEN' => $token,
+    ]);
+    $process->setTimeout(null);
+    $process->start();
+
+    $until = microtime(true) + 10;
+    while (! is_resource($stream = @stream_socket_client("tcp://127.0.0.1:{$port}", $errno, $error, 1)) && microtime(true) < $until) {
+        usleep(50_000);
+    }
+    if (! is_resource($stream)) {
+        throw new RuntimeException('The fake relay did not start: '.$process->getErrorOutput());
+    }
+    fclose($stream);
+
+    $GLOBALS['aibusServers'][] = $process;
+
+    return ['url' => "http://127.0.0.1:{$port}", 'token' => $token, 'process' => $process];
+}
+
+/**
  * Stop every server the test started.
  */
 function stopServers(): void

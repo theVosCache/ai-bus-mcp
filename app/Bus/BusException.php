@@ -30,6 +30,11 @@ final class BusException extends RuntimeException
         return new self('invalid', $message);
     }
 
+    public static function unavailable(string $message): self
+    {
+        return new self('unavailable', $message);
+    }
+
     public static function refused(string $message): self
     {
         return new self('refused', $message);

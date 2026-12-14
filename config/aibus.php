@@ -1,5 +1,7 @@
 <?php
 
+use App\Remote\Drivers\Relay\RelayDriver;
+
 $home = getenv('HOME') ?: getenv('USERPROFILE');
 $userHome = $home ? rtrim($home, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.'.ai-bus' : storage_path('ai-bus');
 
@@ -20,6 +22,20 @@ return [
      * At most this many posts an hour per agent per bus.
      */
     'rate_per_hour' => (int) env('AIBUS_RATE_PER_HOUR', 30),
+
+    /*
+     * The kinds of remote a bus can live on: name => a class implementing App\Remote\RemoteDriver. A bus has at most
+     * one remote (aibus bus:add <bus> --remote=<driver>). Add a driver here to support another kind of remote.
+     */
+    'remote_drivers' => [
+        'relay' => RelayDriver::class,
+    ],
+
+    /*
+     * How often (seconds) the server syncs each bus on a remote: sends what waits and reads what is new. A post on a
+     * remote bus is sent at once as well.
+     */
+    'remote_interval' => (int) env('AIBUS_REMOTE_INTERVAL', 15),
 
     /*
      * Items closed longer ago than this are removed with their events.

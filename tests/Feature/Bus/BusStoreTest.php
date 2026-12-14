@@ -24,7 +24,7 @@ function postTask(BusStore $store, AgentId $writer, array $extra = []): Posted
 
 it('creates the database with mode 0600 and the local bus as default', function () {
     expect(substr(sprintf('%o', fileperms(Database::path())), -4))->toBe('0600')
-        ->and(app(BusRegistry::class)->all())->toBe([['name' => 'local', 'default' => true, 'remote' => null, 'kind' => 'local']]);
+        ->and(app(BusRegistry::class)->all())->toBe([['name' => 'local', 'default' => true, 'remote' => null, 'kind' => 'local', 'where' => null]]);
 
     Database::open();
     expect(app(BusRegistry::class)->all())->toHaveCount(1);

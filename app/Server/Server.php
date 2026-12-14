@@ -95,6 +95,7 @@ final class Server
 
         $this->api->useTimers(new LoopTimers($this->loop));
         $this->api->onStop(fn () => $this->stop());
+        $this->api->syncRemotes();
 
         foreach ($this->timers as $timer) {
             $timer($this->loop);
@@ -190,7 +191,10 @@ final class Server
         }
 
         if ($result instanceof Deferred) {
-            $result->bind(fn (array $answer) => $write(['id' => $id, 'result' => $answer]));
+            $result->bind(
+                fn (array $answer) => $write(['id' => $id, 'result' => $answer]),
+                fn (BusException $exception) => $write(['id' => $id, 'error' => ['code' => $exception->errorCode, 'message' => $exception->getMessage(), 'problems' => $exception->problems]]),
+            );
             $pending[] = $result;
 
             return;
