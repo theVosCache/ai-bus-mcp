@@ -10,6 +10,7 @@ use PhpTui\Term\Event\CharKeyEvent;
 use PhpTui\Term\Event\CodedKeyEvent;
 use PhpTui\Term\KeyCode;
 use PhpTui\Tui\Extension\Core\Widget\GridWidget;
+use PhpTui\Tui\Extension\Core\Widget\ParagraphWidget;
 use PhpTui\Tui\Extension\Core\Widget\Table\TableCell;
 use PhpTui\Tui\Extension\Core\Widget\Table\TableRow;
 use PhpTui\Tui\Extension\Core\Widget\TableWidget;
@@ -17,6 +18,7 @@ use PhpTui\Tui\Extension\Core\Widget\TabsWidget;
 use PhpTui\Tui\Layout\Constraint;
 use PhpTui\Tui\Text\Line;
 use PhpTui\Tui\Widget\Direction;
+use PhpTui\Tui\Widget\HorizontalAlignment;
 use PhpTui\Tui\Widget\Widget;
 use RuntimeException;
 
@@ -63,6 +65,9 @@ final class BusScreen
 
     private bool $quit = false;
 
+    /** When the screen last loaded everything from the server; null until that worked once. */
+    private ?Carbon $syncedAt = null;
+
     public function __construct(private readonly Backend $backend, private readonly StatusMessage $status = new StatusMessage)
     {
         $this->refresh();
@@ -104,6 +109,7 @@ final class BusScreen
 
             $this->agents = $this->agentRows($status, $held, $waiting, $names);
             $this->history = $this->historyOfDay($this->backend->call('history', array_filter(['bus' => $this->bus, 'limit' => 1000]))['events']);
+            $this->syncedAt = now();
         } catch (BusException|RuntimeException $exception) {
             $this->status->set($exception->getMessage(), true);
         }
@@ -144,6 +150,8 @@ final class BusScreen
         } elseif ($this->detail !== null) {
             if ($code === KeyCode::Esc || $char === 'q') {
                 $this->detail = null;
+            } elseif ($char === 'R') {
+                $this->resync();
             } else {
                 $this->handleItemKeys($char, $this->detail);
             }
@@ -170,8 +178,16 @@ final class BusScreen
             $body = Theme::overlay($body, $this->input['label'], $this->input['text']."▏\n\nEnter: send   Esc: cancel");
         }
 
-        $tabs = Theme::pane('aibus · '.($this->bus ?? 'all buses'), TabsWidget::fromTitles(...array_map(fn (string $title) => Line::fromString($title), self::TABS))
-            ->select($this->tab)->highlightStyle(Theme::highlight()));
+        $synced = $this->syncedAt !== null
+            ? 'Last synced '.$this->syncedAt->copy()->setTimezone(date_default_timezone_get())->format('H:i:s')
+            : 'Not synced yet';
+        $tabBar = TabsWidget::fromTitles(...array_map(fn (string $title) => Line::fromString($title), self::TABS))
+            ->select($this->tab)->highlightStyle(Theme::highlight());
+        $syncState = ParagraphWidget::fromString($synced.' · R: resync')->alignment(HorizontalAlignment::Right)->style(Theme::muted());
+        $tabs = Theme::pane('aibus · '.($this->bus ?? 'all buses'), GridWidget::default()
+            ->direction(Direction::Horizontal)
+            ->constraints(Constraint::min(30), Constraint::length(mb_strlen($synced) + 13))
+            ->widgets($tabBar, $syncState));
 
         $message = $this->status->text();
         $status = $message !== null
@@ -187,10 +203,10 @@ final class BusScreen
     public function hint(): string
     {
         if ($this->detail !== null) {
-            return 'Esc: back   c: close   r: reply (FYI)';
+            return 'Esc: back   c: close   r: reply (FYI)   R: resync';
         }
 
-        return 'Tab: next tab   b: bus   ↑↓: select   q: quit   '.match ($this->tab) {
+        return 'Tab: next tab   b: bus   ↑↓: select   R: resync   q: quit   '.match ($this->tab) {
             0 => 'Enter: thread   c: close   r: reply (FYI)',
             1 => 'k: CHECK IN REQUEST',
             2 => '←→: day',
@@ -214,6 +230,7 @@ final class BusScreen
             $code === KeyCode::Up => $this->selected[$this->tab] = max(0, $this->selected[$this->tab] - 1),
             $char === 'q' => $this->quit = true,
             $char === 'b' => $this->nextBus(),
+            $char === 'R' => $this->resync(),
             $this->tab === 2 && $code === KeyCode::Left => $this->changeDay(1),
             $this->tab === 2 && $code === KeyCode::Right => $this->changeDay(-1),
             default => null,
@@ -368,7 +385,7 @@ final class BusScreen
 
         $day = now()->subDays($this->daysBack)->setTimezone(date_default_timezone_get())->format('l j F');
 
-        return Theme::pane("History · {$day}", $this->table(['When', 'Bus', 'Type', 'Writer', 'Id', 'Line 1'], $rows, 2, 'Nothing happened yet.', [11, 8, 17, 18, 10, 0]));
+        return Theme::pane("History · {$day}", $this->table(['When', 'Bus', 'Type', 'Writer', 'Id', 'Line 1'], $rows, 2, 'Nothing happened yet.', [12, 10, 17, 26, 10, 0]));
     }
 
     private function busesWidget(): Widget
@@ -444,6 +461,21 @@ final class BusScreen
         }
 
         return $rows;
+    }
+
+    /**
+     * Loads everything from the server again now (the screen also does this on every event the server sends).
+     */
+    private function resync(): void
+    {
+        $before = $this->syncedAt;
+        $this->refresh();
+        if ($this->detail !== null) {
+            $this->showDetail($this->detail['bus'], $this->detail['id']);
+        }
+        if ($this->syncedAt !== $before) {
+            $this->status->set('Synced with the server.');
+        }
     }
 
     private function changeDay(int $step): void

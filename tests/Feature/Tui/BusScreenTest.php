@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Server\Api;
 use App\Server\Connection;
+use App\Tui\Backend;
 use App\Tui\BusScreen;
 use App\Tui\TickResult;
 use PhpTui\Term\Event\CharKeyEvent;
@@ -161,4 +162,52 @@ it('shows a refusal in the status line', function () {
 
 it('quits on q', function () {
     expect($this->screen->handle(CharKeyEvent::new('q')))->toBe(TickResult::Quit);
+});
+
+it('shows when it last synced with the server', function () {
+    $this->travelTo(now()->setTime(14, 2, 31));
+    $this->screen->refresh();
+
+    $tabRow = collect(explode("\n", ($this->text)()))->first(fn (string $line) => str_contains($line, 'Agents'));
+
+    expect($tabRow)->toContain('Last synced '.now()->setTimezone(date_default_timezone_get())->format('H:i:s'))
+        ->toContain('R: resync')
+        ->and(strpos($tabRow, 'Last synced'))->toBeGreaterThan(strpos($tabRow, 'Buses'));
+});
+
+it('syncs again on R and says so', function () {
+    $this->travelTo(now()->setTime(9, 0, 0));
+    $this->screen->refresh();
+    $this->travelTo(now()->setTime(9, 5, 0));
+
+    ($this->press)('R');
+
+    expect(($this->text)())->toContain('synced '.now()->setTimezone(date_default_timezone_get())->format('H:i:s'))
+        ->toContain('Synced with the server.');
+});
+
+it('keeps the last good sync time when the server cannot be reached', function () {
+    $this->travelTo(now()->setTime(9, 0, 0));
+    $this->screen->refresh();
+    $synced = now()->setTimezone(date_default_timezone_get())->format('H:i:s');
+
+    $broken = new BusScreen(new class implements Backend
+    {
+        public function call(string $method, array $params = []): array
+        {
+            throw new RuntimeException('The aibus server is not running.');
+        }
+
+        public function events(): array
+        {
+            return [];
+        }
+    });
+
+    expect(renderWidget($broken->build()))->toContain('Not synced yet')->toContain('The aibus server is not running.')
+        ->and(($this->text)())->toContain("synced {$synced}");
+});
+
+it('names the resync key in the hint', function () {
+    expect($this->screen->hint())->toContain('R: resync');
 });

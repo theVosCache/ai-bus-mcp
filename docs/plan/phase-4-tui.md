@@ -29,12 +29,15 @@ it draws the tabs and the open items and quits on `q`. Not tried by the user yet
 - `aibus tui` (`App\Tui\BusScreen`), on `php-tui/php-tui` ^0.2.1. Copied from mdvrc-v2: `Theme`, `StatusMessage`,
   `TickResult` and a trimmed `TerminalRunner`; the tabs are one screen class, not mdvrc's `TabbedViewer` (no lock
   screen is needed).
-- Keys: Tab/Shift+Tab tabs, `b` bus, ↑↓ select, `q` quit. Open: Enter thread, `c` close (then `y`), `r` FYI reply.
+- Keys: Tab/Shift+Tab tabs, `b` bus, ↑↓ select, `R` resync, `q` quit. Open: Enter thread, `c` close (then `y`), `r` FYI reply.
   Agents: `k` CHECK IN REQUEST. History: ←→ day. Buses: `a` add, `d` remove (then `y`), `s` default.
 - Data comes through `App\Tui\Backend`: `ServerBackend` (a `ServerClient` plus a second, non-blocking connection
   that subscribed to every event; it subscribes again after a server restart). The screen loads everything again on
   any event.
 - The reply from the TUI is an `FYI`; other reply types from the TUI can come later.
+- The right end of the tab row shows when the screen last loaded everything from the server (`Last synced 14:02:31 ·
+  R: resync`, or `Not synced yet`); `R` loads it again at once. A failed load keeps the last good time. The sync state of remote buses comes with
+  phase 5.
 
 ## Not in this phase
 
