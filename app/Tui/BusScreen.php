@@ -10,8 +10,9 @@ use PhpTui\Term\Event\CharKeyEvent;
 use PhpTui\Term\Event\CodedKeyEvent;
 use PhpTui\Term\KeyCode;
 use PhpTui\Tui\Color\AnsiColor;
+use PhpTui\Tui\Extension\Core\Widget\Buffer\BufferContext;
+use PhpTui\Tui\Extension\Core\Widget\BufferWidget;
 use PhpTui\Tui\Extension\Core\Widget\GridWidget;
-use PhpTui\Tui\Extension\Core\Widget\Paragraph\Wrap;
 use PhpTui\Tui\Extension\Core\Widget\ParagraphWidget;
 use PhpTui\Tui\Extension\Core\Widget\Table\TableCell;
 use PhpTui\Tui\Extension\Core\Widget\Table\TableRow;
@@ -241,7 +242,7 @@ final class BusScreen
             self::OPEN => 'Enter: thread   c: close   r: reply (FYI)',
             self::CLOSED => 'Enter: thread',
             self::AGENTS => 'k: CHECK IN REQUEST',
-            self::HISTORY => '←→: day',
+            self::HISTORY => '←→: day   p: prune closed',
             default => 'a: add   d: remove   s: make default',
         };
     }
@@ -265,6 +266,7 @@ final class BusScreen
             $char === 'b' => $this->nextBus(),
             $char === 'R' => $this->resync(),
             $char === 'S' => $this->confirm = ['purpose' => 'restart', 'question' => "Restart the aibus server?\nAgents reconnect by themselves; a running `aibus wait` may stop once and needs to be started again.", 'target' => null],
+            $this->tab === self::HISTORY && $char === 'p' => $this->askPrune(),
             $this->tab === self::HISTORY && $code === KeyCode::Left => $this->changeDay(1),
             $this->tab === self::HISTORY && $code === KeyCode::Right => $this->changeDay(-1),
             default => null,
@@ -346,6 +348,8 @@ final class BusScreen
             $this->confirm = null;
             if ($confirm['purpose'] === 'restart') {
                 $this->restartServer();
+            } elseif ($confirm['purpose'] === 'prune') {
+                $this->prune((int) $confirm['target']);
             } elseif ($confirm['purpose'] === 'close') {
                 $item = $confirm['target'];
                 $this->act('message.close', ['bus' => $item['bus'], 'id' => $item['id'], 'tldr' => 'Closed by the user'], "Closed {$item['id']}.");
@@ -373,6 +377,14 @@ final class BusScreen
         if ($this->detail !== null) {
             $this->showDetail($this->detail['bus'], $this->detail['id']);
         }
+    }
+
+    /**
+     * Shows an item with its thread (what Enter does on Open and Closed).
+     */
+    public function showItem(string $bus, string $id): void
+    {
+        $this->showDetail($bus, $id);
     }
 
     private function showDetail(string $bus, string $id): void
@@ -454,28 +466,71 @@ final class BusScreen
     private function detailWidget(): Widget
     {
         $item = $this->detail;
-        $lines = [
-            Line::fromSpans(Span::styled("{$item['bus']}/{$item['id']}  {$item['type']}  {$item['state']}".($item['holder'] ? "  · held by {$item['holder']}" : ''), Theme::accent()->addModifier(Modifier::BOLD))),
-            Line::fromString(' '),
-        ];
 
-        foreach ($item['thread'] as $index => $event) {
-            $indent = $index === 0 ? '' : '    ';
-            $colour = $this->colourOf($event['writer']);
-            $when = Carbon::parse($event['created_at'])->setTimezone(date_default_timezone_get())->format('Y-m-d H:i');
+        // Drawn at the pane's width, so a long line is wrapped here and every wrapped line keeps its bar.
+        return Theme::pane('Thread', BufferWidget::new(function (BufferContext $context) use ($item): void {
+            $width = max(20, $context->area->width);
+            $lines = [
+                Line::fromSpans(Span::styled("{$item['bus']}/{$item['id']}  {$item['type']}  {$item['state']}".($item['holder'] ? "  · held by {$item['holder']}" : ''), Theme::accent()->addModifier(Modifier::BOLD))),
+                Line::fromString(' '),
+            ];
 
-            $lines[] = Line::fromSpans(
-                Span::fromString($indent),
-                Span::styled($event['writer'], Style::default()->fg($colour)->addModifier(Modifier::BOLD)),
-                Span::styled("  {$when}  #{$event['event']}", Theme::muted()),
-            );
-            foreach (explode("\n", (string) $event['text']) as $textLine) {
-                $lines[] = Line::fromSpans(Span::fromString($indent), Span::styled('│ ', Style::default()->fg($colour)), Span::fromString($textLine));
+            foreach ($item['thread'] as $index => $event) {
+                $indent = $index === 0 ? '' : '    ';
+                $colour = $this->colourOf($event['writer']);
+                $when = Carbon::parse($event['created_at'])->setTimezone(date_default_timezone_get())->format('Y-m-d H:i');
+
+                $lines[] = Line::fromSpans(
+                    Span::fromString($indent),
+                    Span::styled($event['writer'], Style::default()->fg($colour)->addModifier(Modifier::BOLD)),
+                    Span::styled("  {$when}  #{$event['event']}", Theme::muted()),
+                );
+                foreach ($this->wrap((string) $event['text'], $width - mb_strlen($indent) - 2) as $textLine) {
+                    $lines[] = Line::fromSpans(Span::fromString($indent), Span::styled('│ ', Style::default()->fg($colour)), Span::fromString($textLine));
+                }
+                $lines[] = Line::fromString(' ');
             }
-            $lines[] = Line::fromString(' ');
+
+            $context->draw(ParagraphWidget::fromLines(...$lines), $context->area);
+        }));
+    }
+
+    /**
+     * Splits text into lines of at most $width characters, on words where it can.
+     *
+     * @return list<string>
+     */
+    private function wrap(string $text, int $width): array
+    {
+        $width = max(10, $width);
+        $wrapped = [];
+        foreach (explode("\n", $text) as $line) {
+            if (mb_strlen($line) <= $width) {
+                $wrapped[] = $line;
+
+                continue;
+            }
+            $current = '';
+            foreach (preg_split('/(\s+)/u', $line, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [] as $word) {
+                while (mb_strlen($word) > $width) {
+                    if ($current !== '') {
+                        $wrapped[] = rtrim($current);
+                        $current = '';
+                    }
+                    $wrapped[] = mb_substr($word, 0, $width);
+                    $word = mb_substr($word, $width);
+                }
+                if (mb_strlen($current.$word) > $width) {
+                    $wrapped[] = rtrim($current);
+                    $current = ltrim($word);
+                } else {
+                    $current .= $word;
+                }
+            }
+            $wrapped[] = rtrim($current);
         }
 
-        return Theme::pane('Thread', ParagraphWidget::fromLines(...$lines)->wrap(Wrap::Word));
+        return $wrapped;
     }
 
     /**
@@ -543,6 +598,43 @@ final class BusScreen
         }
 
         return $rows;
+    }
+
+    /**
+     * Counts the closed items older than the retention and asks before removing them (like aibus item:prune).
+     */
+    private function askPrune(): void
+    {
+        $days = (int) config('aibus.retention_days');
+
+        try {
+            $count = (int) $this->backend->call('prune', ['days' => $days, 'dry_run' => true])['count'];
+        } catch (BusException|RuntimeException $exception) {
+            $this->status->set($exception->getMessage(), true);
+
+            return;
+        }
+
+        if ($count === 0) {
+            $this->status->set("Nothing to remove: no closed item is older than {$days} days.");
+
+            return;
+        }
+
+        $items = $count === 1 ? '1 closed item' : "{$count} closed items";
+        $this->confirm = ['purpose' => 'prune', 'question' => "Remove {$items} finished more than {$days} days ago, with ".($count === 1 ? 'its' : 'their').' messages? This cannot be undone.', 'target' => $days];
+    }
+
+    private function prune(int $days): void
+    {
+        try {
+            $count = (int) $this->backend->call('prune', ['days' => $days])['count'];
+            $this->status->set('Removed '.($count === 1 ? '1 closed item' : "{$count} closed items").'.');
+        } catch (BusException|RuntimeException $exception) {
+            $this->status->set($exception->getMessage(), true);
+        }
+
+        $this->refresh();
     }
 
     private function restartServer(): void

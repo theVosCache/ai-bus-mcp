@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Bus\BusException;
 use App\Server\Api;
 use App\Server\Connection;
 use App\Tui\Backend;
@@ -267,4 +268,43 @@ it('shows the closed items on the Closed tab, next to Open, and their threads', 
 
 it('has the tabs in the order Open, Closed, Agents, History, Buses', function () {
     expect(BusScreen::TABS)->toBe(['Open', 'Closed', 'Agents', 'History', 'Buses']);
+});
+
+it('keeps the bar on every line when a long line wraps', function () {
+    $long = $this->api->handle($this->claude, 'message.post', ['type' => 'ASK', 'project' => 'webshop-api', 'tldr' => 'Who is on the bus?', 'body' => str_repeat('This is a long line that has to wrap. ', 8)]);
+    $this->screen->tick();
+    $this->screen->showItem('local', $long['id']);
+
+    $lines = explode("\n", renderWidget($this->screen->build(), 70, 30));
+    $body = array_values(array_filter($lines, fn (string $line) => str_contains($line, 'long line') || str_contains($line, 'has to wrap')));
+
+    expect(count($body))->toBeGreaterThan(2);
+    foreach ($body as $line) {
+        expect($line)->toMatch('/^│ │ /u');
+    }
+});
+
+it('prunes closed items from the History tab after y', function () {
+    config(['aibus.retention_days' => 0]);
+    $this->api->handle($this->claude, 'message.reply', ['id' => $this->task['id'], 'type' => 'CLOSED', 'tldr' => 'Not needed anymore']);
+    $this->screen->tick();
+    ($this->press)(KeyCode::Tab, KeyCode::Tab, KeyCode::Tab);
+
+    expect($this->screen->hint())->toContain('p: prune closed');
+
+    ($this->press)('p');
+    expect(($this->text)())->toContain('Remove 1 closed item finished more than 0 days ago');
+
+    ($this->press)('n');
+    expect($this->api->handle($this->claude, 'message.get', ['id' => $this->task['id']])['state'])->toBe('cancelled');
+
+    ($this->press)('p', 'y');
+    expect(($this->text)())->toContain('Removed 1 closed item.')
+        ->and(fn () => $this->api->handle($this->claude, 'message.get', ['id' => $this->task['id']]))->toThrow(BusException::class);
+});
+
+it('says when there is nothing to prune', function () {
+    ($this->press)(KeyCode::Tab, KeyCode::Tab, KeyCode::Tab, 'p');
+
+    expect(($this->text)())->toContain('Nothing to remove: no closed item is older than 30 days.');
 });

@@ -30,9 +30,10 @@ it draws the tabs and the open items and quits on `q`. Not tried by the user yet
   `TickResult` and a trimmed `TerminalRunner`; the tabs are one screen class, not mdvrc's `TabbedViewer` (no lock
   screen is needed).
 - Tabs: Open, Closed (finished items, newest first; Enter shows the thread), Agents, History, Buses.
-- Keys: Tab/Shift+Tab tabs, `b` bus, ↑↓ select, `R` resync, `S` restart the server (after `y`), `q` quit.
+- Keys: Tab/Shift+Tab tabs, `b` bus, ↑↓ select, `R` resync, `S` restart the server (after `y`), `q` quit. History: `p`
+  removes closed items older than the retention (after `y`, like `aibus item:prune`).
 - A thread reads as a conversation: each message with its writer (in their own colour) and time on top, its text
-  behind a bar, an empty line between messages, replies indented. Open: Enter thread, `c` close (then `y`), `r` FYI reply.
+  behind a bar (also on wrapped lines), an empty line between messages, replies indented. Open: Enter thread, `c` close (then `y`), `r` FYI reply.
   Agents: `k` CHECK IN REQUEST. History: ←→ day. Buses: `a` add, `d` remove (then `y`), `s` default.
 - Data comes through `App\Tui\Backend`: `ServerBackend` (a `ServerClient` plus a second, non-blocking connection
   that subscribed to every event; it subscribes again after a server restart). The screen loads everything again on
