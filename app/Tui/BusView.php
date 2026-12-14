@@ -6,20 +6,26 @@ namespace App\Tui;
 
 use App\Bus\BusException;
 use Carbon\Carbon;
+use PhpTui\Term\Event\CharKeyEvent;
+use PhpTui\Term\Event\CodedKeyEvent;
 use PhpTui\Term\KeyCode;
+use PhpTui\Term\KeyModifiers;
+use PhpTui\Tui\Extension\Core\Widget\GridWidget;
 use PhpTui\Tui\Extension\Core\Widget\ParagraphWidget;
+use PhpTui\Tui\Layout\Constraint;
 use PhpTui\Tui\Style\Modifier;
 use PhpTui\Tui\Style\Style;
 use PhpTui\Tui\Text\Line;
 use PhpTui\Tui\Text\Span;
 use PhpTui\Tui\Text\Text;
+use PhpTui\Tui\Widget\Direction;
 use PhpTui\Tui\Widget\Widget;
 use RuntimeException;
 
 /**
  * One bus on its own screen (Enter on the Buses tab): what it is, who watches it, and its remote. The remote's
  * settings are edited in a form built from the driver's own list of settings, so any driver works here; secret
- * settings are typed hidden and only shown as `…last4`. Saving asks the remote first (the server checks the
+ * settings are typed hidden and only shown as `…last4`. Each setting is an input field (`TextInput`). Saving asks the remote first (the server checks the
  * credentials), as `aibus bus:remote` does.
  */
 final class BusView
@@ -35,7 +41,7 @@ final class BusView
     /** @var list<array<string, mixed>> */
     private array $drivers = [];
 
-    /** @var array{driver: string, new: bool, fields: list<array<string, mixed>>, values: array<string, string>, changed: array<string, bool>, selected: int, editing: ?string}|null */
+    /** @var array{driver: string, new: bool, fields: list<array<string, mixed>>, inputs: array<string, TextInput>, original: array<string, string>, focus: int}|null */
     private ?array $form = null;
 
     /** The driver list shown to pick one (a local bus getting a remote): the selected index. */
@@ -87,13 +93,19 @@ final class BusView
     /**
      * @return bool true when the screen closes
      */
-    public function handle(?string $char, ?KeyCode $code): bool
+    public function handle(object $event): bool
     {
         if ($this->form !== null) {
-            $this->handleForm($char, $code);
+            $this->handleForm($event);
 
             return false;
         }
+        if ($event instanceof CharKeyEvent && ($event->modifiers & KeyModifiers::CONTROL) !== 0) {
+            return false;
+        }
+
+        $char = $event instanceof CharKeyEvent ? $event->char : null;
+        $code = $event instanceof CodedKeyEvent ? $event->code : null;
         if ($this->picking !== null) {
             $this->handlePicker($char, $code);
 
@@ -128,9 +140,7 @@ final class BusView
     public function hint(): string
     {
         if ($this->form !== null) {
-            return $this->form['editing'] !== null
-                ? 'Type the value   Enter: done   Esc: undo'
-                : '↑↓: setting   Enter: change   Backspace: clear an optional one   s: save (checked with the remote)   Esc: cancel';
+            return 'Type to change   Tab/↑↓: setting   Ctrl+U: clear   Enter: next, saves on the last   Ctrl+S: save   Esc: cancel';
         }
         if ($this->picking !== null) {
             return '↑↓: driver   Enter: choose   Esc: cancel';
@@ -144,7 +154,7 @@ final class BusView
     public function widget(): Widget
     {
         if ($this->form !== null) {
-            return Theme::pane($this->form['new'] ? "Bus {$this->bus} · put it on a remote" : "Bus {$this->bus} · change its remote", $this->formWidget());
+            return $this->formWidget();
         }
         if ($this->picking !== null) {
             return Theme::pane("Bus {$this->bus} · put it on a remote: choose the kind", $this->pickerWidget());
@@ -320,59 +330,54 @@ final class BusView
     {
         $this->picking = null;
         $fields = $this->fieldsOf($driver);
-        $values = [];
+        $inputs = [];
+        $original = [];
         foreach ($fields as $field) {
-            $values[$field['key']] = $new ? '' : (string) ($this->remote['settings'][$field['key']] ?? '');
+            $key = $field['key'];
+            // A secret is never sent back: its field starts empty, and empty means "keep it".
+            $original[$key] = $new || $field['secret'] ? '' : (string) ($this->remote['settings'][$key] ?? '');
+            $inputs[$key] = new TextInput($original[$key], masked: (bool) $field['secret']);
         }
-        $this->form = ['driver' => $driver, 'new' => $new, 'fields' => $fields, 'values' => $values, 'changed' => [], 'selected' => 0, 'editing' => null];
+        $this->form = ['driver' => $driver, 'new' => $new, 'fields' => $fields, 'inputs' => $inputs, 'original' => $original, 'focus' => 0];
     }
 
-    private function handleForm(?string $char, ?KeyCode $code): void
+    private function handleForm(object $event): void
     {
-        $form = &$this->form;
-        $field = $form['fields'][$form['selected']] ?? null;
+        $count = count($this->form['fields']);
+        $control = $event instanceof CharKeyEvent && ($event->modifiers & KeyModifiers::CONTROL) !== 0;
+        $code = $event instanceof CodedKeyEvent ? $event->code : null;
 
-        if ($form['editing'] !== null) {
-            if ($code === KeyCode::Esc) {
-                $form['editing'] = null;
-            } elseif ($code === KeyCode::Backspace) {
-                $form['editing'] = mb_substr($form['editing'], 0, -1);
-            } elseif ($code === KeyCode::Enter && $field !== null) {
-                $form['values'][$field['key']] = trim($form['editing']);
-                $form['changed'][$field['key']] = true;
-                $form['editing'] = null;
-            } elseif ($char !== null) {
-                $form['editing'] .= $char;
-            }
+        if ($control && strtolower($event->char) === 's') {
+            $this->save();
 
             return;
         }
 
-        match (true) {
-            $code === KeyCode::Esc => $this->form = null,
-            $code === KeyCode::Down => $form['selected'] = min(count($form['fields']) - 1, $form['selected'] + 1),
-            $code === KeyCode::Up => $form['selected'] = max(0, $form['selected'] - 1),
-            $code === KeyCode::Enter && $field !== null => $form['editing'] = $field['secret'] ? '' : $form['values'][$field['key']],
-            $code === KeyCode::Backspace && $field !== null && ! $field['required'] => $this->clearField($field['key']),
-            $char === 's' => $this->save(),
-            default => null,
+        match ($code) {
+            KeyCode::Esc => $this->form = null,
+            KeyCode::Tab, KeyCode::Down => $this->form['focus'] = ($this->form['focus'] + 1) % max(1, $count),
+            KeyCode::BackTab, KeyCode::Up => $this->form['focus'] = ($this->form['focus'] - 1 + $count) % max(1, $count),
+            KeyCode::Enter => $this->form['focus'] >= $count - 1 ? $this->save() : $this->form['focus']++,
+            default => $count > 0 && $this->form['inputs'][$this->form['fields'][$this->form['focus']]['key']]->handle($event),
         };
-    }
-
-    private function clearField(string $key): void
-    {
-        $this->form['values'][$key] = '';
-        $this->form['changed'][$key] = true;
     }
 
     private function save(): void
     {
         $form = $this->form;
         $settings = [];
-        foreach ($form['fields'] as $field) {
+        foreach ($form['fields'] as $index => $field) {
             $key = $field['key'];
-            if ($form['new'] ? $form['values'][$key] !== '' : ($form['changed'][$key] ?? false)) {
-                $settings[$key] = $form['values'][$key];
+            $value = trim($form['inputs'][$key]->value());
+            $keep = $field['secret'] && ! $form['new'];
+            if ($value === '' && $field['required'] && ! $keep) {
+                $this->form['focus'] = $index;
+                $this->status->set(($field['label'] ?? $key).' is needed.', true);
+
+                return;
+            }
+            if ($form['new'] ? $value !== '' : ($keep ? $value !== '' : $value !== $form['original'][$key])) {
+                $settings[$key] = $value;
             }
         }
         if ($settings === [] && ! $form['new']) {
@@ -408,40 +413,40 @@ final class BusView
     private function formWidget(): Widget
     {
         $form = $this->form;
-        $lines = [
+        $header = [
             Line::fromSpans(Span::styled($form['new']
                 ? "Putting bus '{$this->bus}' on a remote. Its messages will be shared there, with everyone on that remote bus."
                 : "Changing the remote of bus '{$this->bus}'. Only the settings you change are sent; the rest stays.", Theme::accent()->addModifier(Modifier::BOLD))),
             $this->row('Remote', $form['driver'].' · '.($this->driver($form['driver'])['description'] ?? '')),
         ];
         if (! $form['new'] && isset($this->info['where'])) {
-            $lines[] = $this->row('Now', (string) $this->info['where']);
+            $header[] = $this->row('Now', (string) $this->info['where']);
         }
-        $lines[] = Line::fromString(' ');
+
+        $constraints = [Constraint::length(count($header) + 2)];
+        $widgets = [Theme::pane($form['new'] ? "Bus {$this->bus} · put it on a remote" : "Bus {$this->bus} · change its remote", ParagraphWidget::fromText(Text::fromLines(...$header)))];
+
         foreach ($form['fields'] as $index => $field) {
             $key = $field['key'];
-            $selected = $index === $form['selected'];
-            if ($selected && $form['editing'] !== null) {
-                $value = ($field['secret'] ? str_repeat('•', mb_strlen($form['editing'])) : $form['editing']).'▏';
-                $style = Theme::highlight();
-            } else {
-                $current = $form['values'][$key];
-                $value = match (true) {
-                    $current === '' => $field['required'] ? '(needed)' : '–',
-                    $field['secret'] && ($form['changed'][$key] ?? false) => str_repeat('•', min(12, mb_strlen($current))).' (new)',
-                    default => $current.(($form['changed'][$key] ?? false) ? ' (changed)' : ''),
-                };
-                $style = $current === '' ? Theme::muted() : null;
-            }
-            $lines[] = Line::fromSpans(
-                Span::styled(($selected ? '› ' : '  ').str_pad((string) ($field['label'] ?? $key), 18), $selected ? Theme::highlight() : Theme::accent()),
-                $style !== null ? Span::styled(' '.$value, $style) : Span::fromString(' '.$value),
-            );
-            $lines[] = Line::fromSpans(Span::styled('    '.ucfirst((string) $field['description']).($field['required'] ? '' : ' (optional)').($field['secret'] ? ' · secret, typed hidden' : ''), Theme::muted()));
+            $focused = $index === $form['focus'];
+            $placeholder = match (true) {
+                $field['secret'] && ! $form['new'] => 'unchanged: '.($this->remote['settings'][$key] ?? '–').' · type a new one to replace it',
+                default => '',
+            };
+            $kind = ($field['required'] ? 'required' : 'optional').($field['secret'] ? ', secret: typed hidden' : '');
+            $constraints[] = Constraint::length(4);
+            $widgets[] = Theme::field(($field['label'] ?? $key).' · '.$kind, ParagraphWidget::fromText(Text::fromLines(
+                $form['inputs'][$key]->line($focused, $placeholder),
+                Line::fromSpans(Span::styled(ucfirst((string) $field['description']), Theme::muted())),
+            )), $focused);
         }
-        $lines[] = Line::fromString(' ');
-        $lines[] = Line::fromSpans(Span::styled('Press s to save: aibus first asks the remote whose credentials these are, and saves nothing when it refuses them.', Theme::muted()));
 
-        return ParagraphWidget::fromText(Text::fromLines(...$lines));
+        $constraints[] = Constraint::min(1);
+        $widgets[] = ParagraphWidget::fromText(Text::fromLines(Line::fromSpans(Span::styled(
+            ' Ctrl+S (or Enter on the last setting) saves: aibus first asks the remote whose credentials these are, and saves nothing when it refuses them.',
+            Theme::muted(),
+        ))));
+
+        return GridWidget::default()->direction(Direction::Vertical)->constraints(...$constraints)->widgets(...$widgets);
     }
 }

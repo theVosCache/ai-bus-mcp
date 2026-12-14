@@ -9,6 +9,7 @@ use App\Tui\BusScreen;
 use PhpTui\Term\Event\CharKeyEvent;
 use PhpTui\Term\Event\CodedKeyEvent;
 use PhpTui\Term\KeyCode;
+use PhpTui\Term\KeyModifiers;
 use Tests\Support\ApiBackend;
 use Tests\Support\FakeRelay;
 
@@ -49,7 +50,7 @@ it('shows a remote bus on its own screen, with its settings and whose the creden
     expect(($this->text)())->not->toContain('Bus · team')->toContain('Enter: bus and its remote');
 });
 
-it('puts a local bus on a remote with a form built from the driver\'s settings, the token typed hidden', function () {
+it('puts a local bus on a remote with an input field per setting of the driver, the token typed hidden', function () {
     ($this->press)(KeyCode::Down, KeyCode::Enter);
     expect(($this->text)())->toContain('A local bus')->toContain('r: put this bus on a remote');
 
@@ -57,33 +58,72 @@ it('puts a local bus on a remote with a form built from the driver\'s settings, 
     expect(($this->text)())->toContain('Bus ops · put it on a remote')
         ->toContain("Putting bus 'ops' on a remote.")
         ->toContain('relay · A relay in memory, for tests.')
-        ->toContain('Url')->toContain('(needed)')->toContain('secret, typed hidden');
+        ->toContain('Url · required')->toContain('Where the relay is')
+        ->toContain('Token · required, secret: typed hidden')
+        ->toContain('Bus · optional');
 
-    ($this->press)(KeyCode::Enter);
+    // Typing goes straight into the focused field; Enter moves to the next one.
     ($this->type)('https://relay.example.com');
-    ($this->press)(KeyCode::Enter, KeyCode::Down, KeyCode::Enter);
+    ($this->press)(KeyCode::Enter);
     ($this->type)('second-token-2222');
-    expect(($this->text)())->not->toContain('second-token-2222')->toContain('•••••');
-    ($this->press)(KeyCode::Enter, 's');
+    expect(($this->text)())->toContain('https://relay.example.com')
+        ->not->toContain('second-token-2222')->toContain('•••••');
+
+    // Enter on the last field saves.
+    ($this->press)(KeyCode::Enter, KeyCode::Enter);
 
     expect(app(BusRegistry::class)->remoteOf('ops')->settings)->toBe(['url' => 'https://relay.example.com', 'token' => 'second-token-2222'])
         ->and(($this->text)())->toContain('Bus · ops')->toContain("'ops' is on relay now.")->toContain('…2222');
 });
 
+it('refuses to save while a required setting is empty, and goes to it', function () {
+    ($this->press)(KeyCode::Down, KeyCode::Enter, 'r', KeyCode::Tab);
+    ($this->type)('a-token');
+    ($this->screen)->handle(CharKeyEvent::new('s', KeyModifiers::CONTROL));
+
+    expect(($this->text)())->toContain('Url is needed.')->toContain('Bus ops · put it on a remote')
+        ->and(app(BusRegistry::class)->remoteOf('ops'))->toBeNull();
+});
+
+it('edits a field like a text box: cursor keys, backspace and Ctrl+U', function () {
+    ($this->press)(KeyCode::Down, KeyCode::Down, KeyCode::Enter, 'e', KeyCode::Up);
+    // The bus field, empty. Type, fix a typo in the middle, then clear it again.
+    ($this->type)('grxp');
+    ($this->press)(KeyCode::Left, KeyCode::Backspace);
+    ($this->type)('ou');
+    expect(($this->text)())->toContain('group');
+
+    ($this->screen)->handle(CharKeyEvent::new('u', KeyModifiers::CONTROL));
+    expect(($this->text)())->not->toContain('group');
+
+    ($this->press)(KeyCode::Esc);
+    expect(($this->text)())->toContain('Bus · team')->not->toContain('change its remote');
+});
+
 it('changes the token, and keeps the form with the error when the remote refuses it', function () {
-    ($this->press)(KeyCode::Down, KeyCode::Down, KeyCode::Enter, 'e', KeyCode::Down, KeyCode::Enter);
+    ($this->press)(KeyCode::Down, KeyCode::Down, KeyCode::Enter, 'e');
+    expect(($this->text)())->toContain('https://relay.example.com')->toContain('unchanged: …1111');
+
+    ($this->press)(KeyCode::Down);
     ($this->type)('wrong');
-    ($this->press)(KeyCode::Enter, 's');
+    ($this->screen)->handle(CharKeyEvent::new('s', KeyModifiers::CONTROL));
 
     expect(($this->text)())->toContain('does not accept the token')->toContain('Bus team · change its remote')->toContain('https://relay.example.com · team')
         ->and(app(BusRegistry::class)->remoteOf('team')->settings['token'])->toBe('first-token-1111');
 
-    ($this->press)(KeyCode::Enter);
+    ($this->screen)->handle(CharKeyEvent::new('u', KeyModifiers::CONTROL));
     ($this->type)('third-token-3333');
-    ($this->press)(KeyCode::Enter, 's');
+    ($this->screen)->handle(CharKeyEvent::new('s', KeyModifiers::CONTROL));
 
     expect(($this->text)())->toContain('Saved the remote settings.')->toContain('…3333')
         ->and(app(BusRegistry::class)->remoteOf('team')->settings)->toBe(['url' => 'https://relay.example.com', 'token' => 'third-token-3333']);
+});
+
+it('sends nothing when nothing was changed', function () {
+    ($this->press)(KeyCode::Down, KeyCode::Down, KeyCode::Enter, 'e');
+    ($this->screen)->handle(CharKeyEvent::new('s', KeyModifiers::CONTROL));
+
+    expect(($this->text)())->toContain('Nothing was changed.')->toContain('Bus · team');
 });
 
 it('makes a remote bus local again after y', function () {

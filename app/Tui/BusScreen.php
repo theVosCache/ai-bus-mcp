@@ -179,15 +179,21 @@ final class BusScreen
     public function handle(object $event): TickResult
     {
         // In raw mode Ctrl+C and Ctrl+D are keys, not signals: they quit. Other Control keys are not the plain letter.
+        // The bus screen gets the other Control keys (Ctrl+S saves its form, Ctrl+U clears a field).
         if ($event instanceof CharKeyEvent && ($event->modifiers & KeyModifiers::CONTROL) !== 0) {
-            return in_array(strtolower($event->char), ['c', 'd'], true) ? TickResult::Quit : TickResult::Idle;
+            if (in_array(strtolower($event->char), ['c', 'd'], true)) {
+                return TickResult::Quit;
+            }
+            if ($this->busView === null) {
+                return TickResult::Idle;
+            }
         }
 
         $char = $event instanceof CharKeyEvent ? $event->char : null;
         $code = $event instanceof CodedKeyEvent ? $event->code : null;
 
         if ($this->busView !== null) {
-            if ($this->busView->handle($char, $code)) {
+            if ($this->busView->handle($event)) {
                 $this->busView = null;
                 $this->refresh();
             }

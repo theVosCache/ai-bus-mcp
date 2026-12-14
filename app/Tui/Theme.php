@@ -37,6 +37,16 @@ final class Theme
             ->widget($widget);
     }
 
+    /**
+     * An input field: a pane whose border lights up while it has the focus.
+     */
+    public static function field(string $title, Widget $widget, bool $focused): BlockWidget
+    {
+        return self::pane($title, $widget)
+            ->borderStyle($focused ? self::accent() : Style::default()->fg(AnsiColor::DarkGray))
+            ->titleStyle($focused ? self::accent()->addModifier(Modifier::BOLD) : Style::default());
+    }
+
     public static function highlight(): Style
     {
         return Style::default()->fg(AnsiColor::Black)->bg(AnsiColor::LightCyan)->addModifier(Modifier::BOLD);

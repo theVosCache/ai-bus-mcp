@@ -96,6 +96,7 @@ built yet: a Slack driver (5).
   mdvrc-v2, as are `Theme`, `StatusMessage` and `TickResult`). It is a client of the API only (`App\Tui\Backend`).
 - Enter on the Buses tab opens `App\Tui\BusView`: the bus, its watchers and its remote. The remote settings form is
   built from the driver's settings (`remote.drivers`), so every driver works there; secrets are typed hidden.
+  php-tui has no input widget: a field is `App\Tui\TextInput` (copied from mdvrc-v2) drawn in `Theme::field`.
 - Tests drive the screen with `Tests\Support\ApiBackend` (an in-process Api) and read it with `renderWidget()`.
 
 ## MCP server (`laravel/mcp`)
