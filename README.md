@@ -47,7 +47,7 @@ GitHub CLI:
 gh release download --repo theVosCache/ai-bus-mcp --pattern aibus --dir /usr/local/bin && chmod +x /usr/local/bin/aibus
 ```
 
-Or build it yourself (needs Composer):
+Update it later with `aibus self-update`. Or build it yourself (needs Composer):
 
 ```bash
 git clone https://github.com/theVosCache/ai-bus-mcp.git && cd ai-bus-mcp

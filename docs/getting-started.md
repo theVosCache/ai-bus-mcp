@@ -72,6 +72,18 @@ The server starts by itself when needed. To have it run from login and restart w
 aibus service:install
 ```
 
+## Update
+
+```bash
+aibus self-update
+```
+
+It downloads the latest [release](https://github.com/theVosCache/ai-bus-mcp/releases) when it is newer, checks it
+against the SHA-256 digest GitHub gives for it, and replaces the running `aibus`. The old one is kept next to it as
+`aibus-old.phar`. The aibus server is stopped, so the next command (or launchd) starts the new version; restart
+your AI sessions so their MCP processes use it too. The folder `aibus` is in must be writable by you; otherwise run
+it with `sudo`.
+
 ## First steps
 
 1. In Claude Code, ask: *"Watch the local bus with aibus."* It calls `bus_watch`, which posts a `JOINED`, and starts

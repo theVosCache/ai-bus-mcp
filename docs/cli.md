@@ -18,6 +18,7 @@ the default bus.
 | `aibus serve:stop` | Stop the server; it starts again on the next command |
 | `aibus service:install` | Run the server as a launchd service: started at login and kept running |
 | `aibus service:uninstall` | Remove that service |
+| `aibus self-update` | Update to the latest release (see [Getting started](getting-started.md#update)) |
 
 ## Buses
 

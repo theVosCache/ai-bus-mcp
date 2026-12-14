@@ -16,7 +16,7 @@ final class Kernel extends BaseKernel
     public const NOT_SET_UP = 'aibus is not set up yet. Run `aibus setup` first.';
 
     /** Commands that run before setup. */
-    private const ALLOWED = ['setup', 'list', 'help', 'completion', '_complete', 'mcp:start', 'mcp:inspector', 'app:build', 'skill:show', 'skill:standard', 'service:uninstall'];
+    private const ALLOWED = ['setup', 'list', 'help', 'completion', '_complete', 'mcp:start', 'mcp:inspector', 'app:build', 'skill:show', 'skill:standard', 'service:uninstall', 'self-update'];
 
     public function handle($input, $output = null)
     {

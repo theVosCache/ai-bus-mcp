@@ -11,6 +11,7 @@ use Laravel\Mcp\Console\Commands\MakeServerCommand;
 use Laravel\Mcp\Console\Commands\MakeSkillCommand;
 use Laravel\Mcp\Console\Commands\MakeToolCommand;
 use LaravelZero\Framework\Commands\StubPublishCommand;
+use LaravelZero\Framework\Components\Updater\SelfUpdateCommand;
 use NunoMaduro\LaravelConsoleSummary\SummaryCommand;
 use Symfony\Component\Console\Command\DumpCompletionCommand;
 use Symfony\Component\Console\Command\HelpCommand;
@@ -102,7 +103,8 @@ return [
     */
 
     'remove' => [
-        //
+        // aibus has its own self-update (App\Commands\SelfUpdateCommand), safe to run in the PHAR it replaces.
+        SelfUpdateCommand::class,
     ],
 
 ];

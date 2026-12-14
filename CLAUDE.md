@@ -36,6 +36,10 @@ built yet: a Slack driver (5).
   notes are the tag's section of `CHANGELOG.md`, so first move the `[Unreleased]` notes under
   `## [<version>] - <date>` (and add its link at the bottom), commit, then tag. Keep `[Unreleased]` up to date with
   every user-facing change.
+- `aibus self-update` is our own `App\Commands\SelfUpdateCommand` with `App\Updater\GithubReleaseStrategy` (GitHub
+  releases API, asset `aibus`, SHA-256 digest checked, only newer versions). Laravel Zero's own command is removed in
+  `config/commands.php`: once the PHAR is swapped nothing new can be loaded from it, so ours prepares everything first
+  and after the swap only stops the server, prints with `fwrite` and exits. Its stock strategies use Packagist.
 - `box.json` must list only directories that exist. `docs/` is developer notes and is never part of the build.
 - The PHAR's command list shows only aibus's own commands plus `mcp:inspector`/`mcp:start`: `config/commands.php`
   hides the `make:mcp-*` generators when `Phar::running()` (they still run by name; a checkout lists them). The

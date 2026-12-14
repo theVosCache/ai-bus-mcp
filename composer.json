@@ -15,6 +15,7 @@
         "illuminate/database": "^13.0",
         "laravel-zero/foundation": "^13.23",
         "laravel-zero/framework": "^13.0",
+        "laravel-zero/phar-updater": "^1.4",
         "laravel/mcp": "^1.4",
         "php-tui/php-tui": "^0.2.1",
         "react/event-loop": "^1.6",
