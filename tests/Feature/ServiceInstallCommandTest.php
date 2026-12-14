@@ -11,6 +11,11 @@ beforeEach(function () {
     {
         public function __construct(private array &$calls) {}
 
+        public function supported(): bool
+        {
+            return true;
+        }
+
         public function launchctl(array $arguments): array
         {
             $this->calls[] = $arguments;
@@ -35,6 +40,11 @@ it('writes the launchd plist and loads it', function () {
 it('reports when launchctl cannot load it', function () {
     $this->app->instance(Launchd::class, new class extends Launchd
     {
+        public function supported(): bool
+        {
+            return true;
+        }
+
         public function launchctl(array $arguments): array
         {
             return $arguments[0] === 'bootstrap' ? [5, 'Input/output error'] : [0, ''];
@@ -42,4 +52,17 @@ it('reports when launchctl cannot load it', function () {
     });
 
     $this->artisan('service:install')->expectsOutputToContain('Input/output error')->assertExitCode(1);
+});
+
+it('refuses where there is no launchd', function () {
+    $this->app->instance(Launchd::class, new class extends Launchd
+    {
+        public function supported(): bool
+        {
+            return false;
+        }
+    });
+
+    $this->artisan('service:install')->expectsOutputToContain('works on macOS only')->assertExitCode(1);
+    expect(Launchd::plistPath())->not->toBeFile();
 });

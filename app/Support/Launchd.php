@@ -80,6 +80,14 @@ class Launchd
         return [(int) $process->getExitCode(), trim($process->getOutput().$process->getErrorOutput())];
     }
 
+    /**
+     * Whether launchd is there to run the service: macOS only.
+     */
+    public function supported(): bool
+    {
+        return PHP_OS_FAMILY === 'Darwin';
+    }
+
     public function domain(): string
     {
         return 'gui/'.(function_exists('posix_getuid') ? posix_getuid() : (int) getmyuid());

@@ -16,7 +16,7 @@ class ServiceInstallCommand extends Command
 
     public function handle(Launchd $launchd): int
     {
-        if (PHP_OS_FAMILY !== 'Darwin' && ! app()->runningUnitTests()) {
+        if (! $launchd->supported()) {
             $this->error('service:install uses launchd and works on macOS only. Start it with `aibus serve:start` instead.');
 
             return self::FAILURE;

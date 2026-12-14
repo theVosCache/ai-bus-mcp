@@ -7,6 +7,11 @@ beforeEach(function () {
     config(['aibus.user_home' => $home.'/user']);
     $this->app->instance(Launchd::class, new class extends Launchd
     {
+        public function supported(): bool
+        {
+            return true;
+        }
+
         public function launchctl(array $arguments): array
         {
             return [0, ''];
