@@ -10,9 +10,9 @@ use App\Skill\StandardCopy;
 use LaravelZero\Framework\Commands\Command;
 use RuntimeException;
 
-class ServeCommand extends Command
+class ServeStartCommand extends Command
 {
-    protected $signature = 'serve';
+    protected $signature = 'serve:start';
 
     protected $description = 'Run the aibus server: the one owner of the bus data, for every client on this laptop';
 
@@ -30,7 +30,7 @@ class ServeCommand extends Command
             return self::FAILURE;
         }
 
-        $this->line('aibus serve: listening on '.Server::socketPath());
+        $this->line('The aibus server listens on '.Server::socketPath());
         $server->loop()->run();
 
         return self::SUCCESS;

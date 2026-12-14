@@ -7,11 +7,11 @@ namespace App\Commands;
 use App\Commands\Concerns\TalksToServer;
 use LaravelZero\Framework\Commands\Command;
 
-class ShowCommand extends Command
+class ItemShowCommand extends Command
 {
     use TalksToServer;
 
-    protected $signature = 'show {item : <bus>/<id>, or an id on the default bus}';
+    protected $signature = 'item:show {item : <bus>/<id>, or an id on the default bus}';
 
     protected $description = 'Show an item with its thread';
 

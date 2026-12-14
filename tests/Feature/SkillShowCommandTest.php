@@ -7,7 +7,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Transport\FakeTransporter;
 
 it('names every MCP tool and every message type of the standard', function () {
-    $this->artisan('skill')->assertExitCode(0);
+    $this->artisan('skill:show')->assertExitCode(0);
     $skill = app(SkillText::class)->render();
 
     $tools = (fn () => $this->tools)->call(app()->make(BusServer::class, ['transport' => new FakeTransporter]));

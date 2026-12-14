@@ -14,7 +14,7 @@ use RuntimeException;
 use Throwable;
 
 /**
- * `aibus serve`: the client API on a Unix socket in the home folder, one JSON object per line. One server per home
+ * `aibus serve:start`: the client API on a Unix socket in the home folder, one JSON object per line. One server per home
  * folder (a lock file), the socket only for this user (umask 0077 before it is created).
  */
 final class Server
@@ -70,7 +70,7 @@ final class Server
 
         $this->lock = fopen($home.DIRECTORY_SEPARATOR.self::LOCK, 'c');
         if ($this->lock === false || ! flock($this->lock, LOCK_EX | LOCK_NB)) {
-            throw new RuntimeException("aibus serve already runs for {$home}.");
+            throw new RuntimeException("The aibus server already runs for {$home}.");
         }
 
         $path = self::socketPath();

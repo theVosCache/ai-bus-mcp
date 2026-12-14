@@ -14,7 +14,7 @@ use Closure;
 use Illuminate\Support\Str;
 
 /**
- * The client API of `aibus serve` (docs/api/v1.md): one method per request, the same for every transport. Keeps the
+ * The client API of the aibus server (docs/api/v1.md): one method per request, the same for every transport. Keeps the
  * sessions and who watches what in memory; everything else is in the BusStore.
  */
 class Api

@@ -7,11 +7,11 @@ namespace App\Commands;
 use App\Commands\Concerns\TalksToServer;
 use LaravelZero\Framework\Commands\Command;
 
-class CloseCommand extends Command
+class ItemCloseCommand extends Command
 {
     use TalksToServer;
 
-    protected $signature = 'close {item : <bus>/<id>, or an id on the default bus} {--reason= : The TLDR of the CLOSED}';
+    protected $signature = 'item:close {item : <bus>/<id>, or an id on the default bus} {--reason= : The TLDR of the CLOSED}';
 
     protected $description = 'Close an item as yourself (user@<person>), with a CLOSED in its thread';
 

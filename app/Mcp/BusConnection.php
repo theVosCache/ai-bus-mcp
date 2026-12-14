@@ -8,7 +8,7 @@ use App\Bus\BusException;
 use App\Client\ServerClient;
 
 /**
- * The MCP process's one connection to `aibus serve`, opened on the first bus tool call. Which AI it is comes from the
+ * The MCP process's one connection to the aibus server, opened on the first bus tool call. Which AI it is comes from the
  * MCP client's name (config aibus.clients); an unknown client is refused.
  */
 class BusConnection

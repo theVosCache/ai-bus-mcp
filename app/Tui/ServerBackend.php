@@ -8,7 +8,7 @@ use App\Client\ServerClient;
 use App\Server\Server;
 
 /**
- * The TUI's link to `aibus serve`: a ServerClient for requests and a second, non-blocking connection that subscribed
+ * The TUI's link to the aibus server: a ServerClient for requests and a second, non-blocking connection that subscribed
  * to every event.
  */
 final class ServerBackend implements Backend

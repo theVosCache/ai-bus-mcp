@@ -12,12 +12,12 @@ class ServiceInstallCommand extends Command
 {
     protected $signature = 'service:install';
 
-    protected $description = 'Run aibus serve as a launchd service: started at login and kept running';
+    protected $description = 'Run the aibus server as a launchd service: started at login and kept running';
 
     public function handle(Launchd $launchd): int
     {
         if (PHP_OS_FAMILY !== 'Darwin' && ! app()->runningUnitTests()) {
-            $this->error('service:install uses launchd and works on macOS only. Start `aibus serve` another way.');
+            $this->error('service:install uses launchd and works on macOS only. Start it with `aibus serve:start` instead.');
 
             return self::FAILURE;
         }
@@ -33,7 +33,7 @@ class ServiceInstallCommand extends Command
             return self::FAILURE;
         }
 
-        $this->info("aibus serve runs as a launchd service ({$path}).");
+        $this->info("The aibus server runs as a launchd service ({$path}).");
 
         return self::SUCCESS;
     }

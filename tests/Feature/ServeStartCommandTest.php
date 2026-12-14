@@ -22,7 +22,7 @@ it('serves the API on a socket only this user can use', function () {
 it('refuses a second server for the same home folder', function () {
     startServer();
 
-    $second = new Process([PHP_BINARY, base_path('aibus'), 'serve'], base_path(), ['AIBUS_HOME' => config('aibus.home')]);
+    $second = new Process([PHP_BINARY, base_path('aibus'), 'serve:start'], base_path(), ['AIBUS_HOME' => config('aibus.home')]);
     $second->run();
 
     expect($second->getExitCode())->toBe(1)

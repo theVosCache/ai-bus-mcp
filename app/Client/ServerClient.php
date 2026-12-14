@@ -10,7 +10,7 @@ use Phar;
 use RuntimeException;
 
 /**
- * A plain blocking client of `aibus serve`: one request, one answer, with a timeout. Starts the server when it is not
+ * A plain blocking client of the aibus server: one request, one answer, with a timeout. Starts the server when it is not
  * running, and after a restart of the server connects again and opens its sessions again.
  */
 class ServerClient
@@ -102,7 +102,7 @@ class ServerClient
         while (true) {
             $left = $deadline - microtime(true);
             if ($left <= 0) {
-                throw new RuntimeException("aibus serve did not answer {$method} within {$timeout} seconds.");
+                throw new RuntimeException("The aibus server did not answer {$method} within {$timeout} seconds.");
             }
             stream_set_timeout($this->stream, (int) floor($left), (int) (($left - floor($left)) * 1_000_000));
             $answer = fgets($this->stream);
@@ -145,7 +145,7 @@ class ServerClient
         }
 
         if ($stream === false) {
-            throw new RuntimeException("aibus serve is not running (no socket at {$path}). Start it with `aibus serve`.");
+            throw new RuntimeException("The aibus server is not running (no socket at {$path}). Start it with `aibus serve:start`.");
         }
 
         $this->stream = $stream;
@@ -193,14 +193,14 @@ class ServerClient
     }
 
     /**
-     * Starts `aibus serve` in the background, detached from this process.
+     * Starts `aibus serve:start` in the background, detached from this process.
      */
     public static function startServer(): void
     {
         $script = Phar::running(false) !== '' ? Phar::running(false) : base_path('aibus');
         $command = Phar::running(false) !== ''
-            ? escapeshellarg($script).' serve'
-            : escapeshellarg(PHP_BINARY).' '.escapeshellarg($script).' serve';
+            ? escapeshellarg($script).' serve:start'
+            : escapeshellarg(PHP_BINARY).' '.escapeshellarg($script).' serve:start';
 
         exec('nohup '.$command.' > /dev/null 2>&1 &');
     }

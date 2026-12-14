@@ -55,12 +55,12 @@ function useTemporaryHome(): string
 }
 
 /**
- * Start `aibus serve` as a real process on the temporary home, and wait until its socket is there. Stopped after the
+ * Start `aibus serve:start` as a real process on the temporary home, and wait until its socket is there. Stopped after the
  * test.
  */
 function startServer(): Process
 {
-    $process = new Process([PHP_BINARY, base_path('aibus'), 'serve'], base_path(), [
+    $process = new Process([PHP_BINARY, base_path('aibus'), 'serve:start'], base_path(), [
         'AIBUS_HOME' => config('aibus.home'),
         'AIBUS_PERSON' => 'matthijs',
     ]);
@@ -74,7 +74,7 @@ function startServer(): Process
         usleep(50_000);
     }
     if (! $reachable()) {
-        throw new RuntimeException('aibus serve did not start: '.$process->getErrorOutput().$process->getOutput());
+        throw new RuntimeException('aibus serve:start did not start: '.$process->getErrorOutput().$process->getOutput());
     }
 
     $GLOBALS['aibusServers'][] = $process;

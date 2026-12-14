@@ -4,7 +4,7 @@ Status: done (2026-12-13), see the commit that marks it. Choices made while buil
 
 ## Goal
 
-`aibus serve` running as the one owner of all bus data, with local buses in SQLite, sessions and watching, and the
+`aibus serve:start` running as the one owner of all bus data, with local buses in SQLite, sessions and watching, and the
 MCP tools and CLI as clients of its API. Two AI sessions can hand a task over on a local bus.
 
 ## Before it starts
@@ -19,9 +19,9 @@ MCP tools and CLI as clients of its API. Two AI sessions can hand a task over on
 
 ## Builds
 
-- **Server:** `aibus serve` on `~/.ai-bus/aibus.sock`: one server only (`flock` on a lock file, stale socket
+- **Server:** `aibus serve:start` on `~/.ai-bus/aibus.sock`: one server only (`flock` on a lock file, stale socket
   removed), mode 0600 through `umask(0077)` before binding, a short socket path, SIGTERM handled when `pcntl` is
-  there. Started by the first client when it is not running. `aibus status` (also `--json`).
+  there. Started by the first client when it is not running. `aibus serve:status` (also `--json`).
 - **Database:** `app:install database`, SQLite at `~/.ai-bus/aibus.sqlite` (0600, WAL), migrations run by the server
   at start; `db:*`, `migrate*` and `make:migration` hidden in the PHAR. Tables `buses`, `events`, `items`,
   `agent_bus`, `activity` (`remotes` and `remote_cursors` come in phase 5).
@@ -47,7 +47,8 @@ MCP tools and CLI as clients of its API. Two AI sessions can hand a task over on
   cannot list files inside a PHAR. Laravel Zero's database component is off (`useDefaultProvider => false`); only
   Illuminate's `DatabaseServiceProvider` is registered, so there are no `migrate*`, `db:*` or `make:model` commands.
 - The socket is created under umask 0077 (mode `srwx------`): only the user, as intended.
-- The CLI list command is `aibus items` (`list` is the command list of the console).
+- The CLI commands are grouped: `serve:start`, `serve:stop`, `serve:status`, `item:list`, `item:show`, `item:post`,
+  `item:close` (renamed 2026-12-14; the old top-level names are gone).
 - A reply without a project name takes the project of its opening message.
 - Not built here: the tables `remotes` and `remote_cursors` (phase 5).
 

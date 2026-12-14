@@ -9,9 +9,9 @@ use InvalidArgumentException;
 use LaravelZero\Framework\Commands\Command;
 use Symfony\Component\Console\Output\OutputInterface;
 
-class StandardCommand extends Command
+class SkillStandardCommand extends Command
 {
-    protected $signature = 'standard {--standard-version=1 : The version of the standard}';
+    protected $signature = 'skill:standard {--standard-version=1 : The version of the standard}';
 
     protected $description = 'Print the aibus message standard';
 

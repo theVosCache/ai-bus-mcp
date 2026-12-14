@@ -6,7 +6,7 @@ beforeEach(function () {
 });
 
 it('posts a task as the user', function () {
-    $this->artisan('post "Add a health check" --project=webshop-api --to=codex@matthijs --body="Add GET /health."')
+    $this->artisan('item:post "Add a health check" --project=webshop-api --to=codex@matthijs --body="Add GET /health."')
         ->expectsOutputToContain('Posted local/TK-')->assertExitCode(0);
 
     $item = serverClient()->call('message.list')['items'][0];
@@ -14,5 +14,5 @@ it('posts a task as the user', function () {
 });
 
 it('shows why a post is refused', function () {
-    $this->artisan('post "Add a health check" --project=webshop-api --body=""')->expectsOutputToContain('needs a body')->assertExitCode(1);
+    $this->artisan('item:post "Add a health check" --project=webshop-api --body=""')->expectsOutputToContain('needs a body')->assertExitCode(1);
 });

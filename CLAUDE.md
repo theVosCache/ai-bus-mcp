@@ -6,8 +6,8 @@ can hand tasks to each other, ask questions and leave notes. It has several name
 to a remote such as a Slack channel. The design is `docs/PLAN.md`; each phase is a file in `docs/plan/` with what it
 needs before it starts and how it is validated. Read both before building a feature.
 
-Status: phases 0, 1 and 2 are done: the standard as code (`app/Standard/V1`), the server (`aibus serve`), local
-buses in SQLite, sessions and watching, the MCP bus tools and the CLI. Phase 2.5 is built: the skill (`aibus skill`,
+Status: phases 0, 1 and 2 are done: the standard as code (`app/Standard/V1`), the server (`aibus serve:start`), local
+buses in SQLite, sessions and watching, the MCP bus tools and the CLI. Phase 2.5 is built: the skill (`aibus skill:show`,
 `skill:install`, `standard`, `bus_standard`). Phase 3 is built: the doorbell (`aibus wait`,
 `bus_wait`), automatic `CHECK IN`, the watching rules and `service:install`. Phase 4 is built: `aibus tui`. Not built yet: the Slack
 remote (5).
@@ -44,7 +44,7 @@ remote (5).
 - Tests that touch data call `useTemporaryHome()` (`tests/Pest.php`), never the real home.
 
 ## Server and storage (phase 2)
-- `aibus serve` (`App\Server\Server`, ReactPHP): the client API (`docs/api/v1.md`, `App\Server\Api`) on
+- `aibus serve:start` (`App\Server\Server`, ReactPHP): the client API (`docs/api/v1.md`, `App\Server\Api`) on
   `<home>/aibus.sock`, one JSON object per line. One server per home folder (`aibus.lock`). It is the only process
   that opens the database; every other command and the MCP processes are clients (`App\Client\ServerClient`,
   blocking, starts the server when it is not running, reconnects and resumes its sessions after a restart).
@@ -57,7 +57,7 @@ remote (5).
 - The doorbell: `wait` is a long-poll (`App\Server\Deferred`); timers go through `App\Server\Timers` (the ReactPHP
   loop in the server, `ManualTimers` in tests: `fire()` runs timeouts, `tick()` the every-minute watching rules).
 - Tests: `useBusDatabase()` for the store and the API in-process; `startServer()` / `serverClient()` for a real
-  `aibus serve`; `Tests\Support\McpProcess` for a real `mcp:start bus` session kept open.
+  `aibus serve:start`; `Tests\Support\McpProcess` for a real `mcp:start bus` session kept open.
 
 ## Skill and standard files (phase 2.5)
 - `resources/` ships inside the PHAR (`box.json`); `docs/` never does. The standard aibus ships is
@@ -103,4 +103,7 @@ remote (5).
 ## Conventions
 - PHP 8.3+, PSR-12 via Pint, 4-space indent. Classes `StudlyCase`, methods and variables `camelCase`.
 - Commands live in `app/Commands`. Every command gets a test in `tests/Feature` (`FooCommand` → `FooCommandTest`).
+- Commands are grouped by what they act on (`bus:`, `item:`, `serve:`, `service:`, `skill:`); only `tui` and `wait`
+  stay at the top level (`wait` is the command agents run). The class name follows the name: `item:list` →
+  `ItemListCommand`.
 - Write files that matter atomically (temp file + rename).

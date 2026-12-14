@@ -21,7 +21,7 @@ use Laravel\Mcp\Server\Tool;
 
 /**
  * The bus MCP server, started with `aibus mcp:start bus`: one universal config for every AI. Each process is one
- * connection to `aibus serve` with its own session. Every tool must say whether it reads or writes with
+ * connection to the aibus server with its own session. Every tool must say whether it reads or writes with
  * #[IsReadOnly] or #[IsReadOnly(false)].
  */
 class BusServer extends Server

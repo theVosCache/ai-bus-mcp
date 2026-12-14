@@ -9,7 +9,7 @@ use App\Client\ServerClient;
 use RuntimeException;
 
 /**
- * A command that asks `aibus serve` (started when it is not running) as the user (user@<person>).
+ * A command that asks the aibus server (started when it is not running) as the user (user@<person>).
  */
 trait TalksToServer
 {

@@ -8,9 +8,9 @@ use App\Skill\SkillText;
 use LaravelZero\Framework\Commands\Command;
 use Symfony\Component\Console\Output\OutputInterface;
 
-class SkillCommand extends Command
+class SkillShowCommand extends Command
 {
-    protected $signature = 'skill';
+    protected $signature = 'skill:show';
 
     protected $description = 'Print the skill for agents: how to use aibus, the rules, the tools and the message standard';
 

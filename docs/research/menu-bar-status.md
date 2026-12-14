@@ -4,7 +4,7 @@ Status: research for later, not planned in a phase. Written 2026-12-13.
 
 ## The question
 
-Can aibus show an icon in the macOS menu bar with the state of `aibus serve` (running or not, who watches which bus,
+Can aibus show an icon in the macOS menu bar with the state of the aibus server (running or not, who watches which bus,
 whether the remotes sync)?
 
 ## What the icon should show
@@ -31,9 +31,9 @@ whether the remotes sync)?
 SwiftBar (and xbar, its older sibling) run a script every N seconds and turn its output into a menu bar item and
 menu.
 
-- aibus needs `aibus status --json` (planned in phase 2) and a small plugin script that turns it into SwiftBar's
+- aibus needs `aibus serve:status --json` (planned in phase 2) and a small plugin script that turns it into SwiftBar's
   text format, for example `aibus.10s.sh`. `aibus` could install the script itself (`aibus menubar:install`).
-- Menu items can run commands, such as `aibus serve`, `aibus sync` and opening a terminal with `aibus tui`.
+- Menu items can run commands, such as `aibus serve:start`, `aibus sync` and opening a terminal with `aibus tui`.
 - Cost: about a day, and no new language. It needs the free SwiftBar app installed.
 - Downsides: it polls, by default every few seconds, and starts `aibus` (the PHP PHAR) on every poll. It cannot
   update live, and its look is limited to text, SF Symbols and simple images.
@@ -44,7 +44,7 @@ A small SwiftUI app with `MenuBarExtra`.
 
 - It connects to the Unix socket, sends `hello` as client kind `gui` and `subscribe`, and redraws from events, so it
   never polls and updates at once.
-- It can start the server (`aibus serve` or through launchd) when the socket is not there.
+- It can start the server (`aibus serve:start` or through launchd) when the socket is not there.
 - It can grow into the GUI: a window for items and threads next to the menu.
 - Cost: a second language and toolchain (Xcode, Swift), its own build, signing and notarisation for distribution,
   and its own releases.
@@ -60,7 +60,7 @@ NativePHP builds desktop apps from a Laravel app, and supports menu bar apps.
 
 ## Recommendation
 
-1. First the SwiftBar plugin. It needs only `aibus status --json`, which phase 2 builds anyway, so it is cheap and
+1. First the SwiftBar plugin. It needs only `aibus serve:status --json`, which phase 2 builds anyway, so it is cheap and
    shows quickly whether a menu bar icon is useful in daily work.
 2. Later, when the GUI's framework is chosen: make the menu bar part of the GUI. If that is native macOS, option 2;
    if it is NativePHP, option 3.

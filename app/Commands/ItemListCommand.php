@@ -7,11 +7,11 @@ namespace App\Commands;
 use App\Commands\Concerns\TalksToServer;
 use LaravelZero\Framework\Commands\Command;
 
-class ItemsCommand extends Command
+class ItemListCommand extends Command
 {
     use TalksToServer;
 
-    protected $signature = 'items {--bus= : The bus; the default bus when left out} {--type=} {--state=} {--all : Also finished items}';
+    protected $signature = 'item:list {--bus= : The bus; the default bus when left out} {--type=} {--state=} {--all : Also finished items}';
 
     protected $description = 'List the items on a bus, newest first';
 

@@ -20,7 +20,7 @@ class ServeStopCommand extends Command
     public function handle(): int
     {
         if (is_file(Launchd::plistPath())) {
-            $this->error('aibus serve runs as a launchd service, which starts it again. Stop it with `aibus service:uninstall`.');
+            $this->error('The aibus server runs as a launchd service, which starts it again. Stop it with `aibus service:uninstall`.');
 
             return self::FAILURE;
         }
@@ -34,7 +34,7 @@ class ServeStopCommand extends Command
 
             return self::FAILURE;
         } catch (RuntimeException) {
-            $this->line('aibus serve is not running.');
+            $this->line('The aibus server is not running.');
 
             return self::SUCCESS;
         }
@@ -46,12 +46,12 @@ class ServeStopCommand extends Command
         }
 
         if (file_exists(Server::socketPath())) {
-            $this->error('aibus serve did not stop within 5 seconds.');
+            $this->error('The aibus server did not stop within 5 seconds.');
 
             return self::FAILURE;
         }
 
-        $this->info('aibus serve stopped.');
+        $this->info('The aibus server stopped.');
 
         return self::SUCCESS;
     }

@@ -25,7 +25,7 @@ it('writes the launchd plist and loads it', function () {
 
     $plist = file_get_contents(Launchd::plistPath());
     expect($plist)->toContain('<string>'.Launchd::LABEL.'</string>')
-        ->toContain('<string>serve</string>')
+        ->toContain('<string>serve:start</string>')
         ->toContain('<key>KeepAlive</key>')
         ->toContain('<string>'.config('aibus.home').'</string>')
         ->and(array_column($this->calls, 0))->toBe(['bootout', 'bootstrap'])

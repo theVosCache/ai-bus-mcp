@@ -7,11 +7,11 @@ namespace App\Commands;
 use App\Commands\Concerns\TalksToServer;
 use LaravelZero\Framework\Commands\Command;
 
-class PostCommand extends Command
+class ItemPostCommand extends Command
 {
     use TalksToServer;
 
-    protected $signature = 'post {tldr : One line of 3-200 characters}
+    protected $signature = 'item:post {tldr : One line of 3-200 characters}
         {--bus= : The bus; the default bus when left out}
         {--type=TASK : TASK, ASK, FYI, PR or CHECK IN REQUEST}
         {--project= : The project name}

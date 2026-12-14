@@ -1,7 +1,7 @@
 # Phase 2.5: the skill
 
-Status: built (2026-12-13). Open items are left unchecked below: the checks that need a PHAR build (built only when
-the user asks) and the ones in the real AI folders (installing there needs the user's agreement).
+Status: built (2026-12-13); the PHAR checks passed on build 2026.12.14.1. Still unchecked below: the checks in the
+real AI folders (installing there needs the user's agreement).
 
 ## Goal
 
@@ -16,7 +16,7 @@ told.
   - Claude Code: `~/.claude/skills/<name>/SKILL.md`.
   - Codex: its skills folder or `AGENTS.md` (check the installed version).
   - Hermes: its skills folder (check the installed version).
-- [x] Decided (plan default): a summary plus `aibus standard`, `bus_standard` and the copy in the home folder.
+- [x] Decided (plan default): a summary plus `aibus skill:standard`, `bus_standard` and the copy in the home folder.
 - [ ] The user agrees that `aibus skill:install` writes into these AI folders.
 - [x] Laravel Zero's filesystem component added (`php aibus app:install filesystem`) and `config/filesystems.php`
   set up with two disks:
@@ -42,8 +42,8 @@ told.
   `standard/v1/` on the `home` disk (`~/.ai-bus/standard/v1/` in the PHAR). It is copied when the server starts and on
   `skill:install`, and replaced when the shipped text changed; the folder belongs to aibus, not to the user. The
   skill points the AI to these files.
-- **`aibus skill`:** prints the skill (markdown) to stdout, for any AI or to paste somewhere.
-- **`aibus standard [--version=1]`:** prints the message standard on its own, from the storage folder.
+- **`aibus skill:show`:** prints the skill (markdown) to stdout, for any AI or to paste somewhere.
+- **`aibus skill:standard [--version=1]`:** prints the message standard on its own, from the storage folder.
 - **`aibus skill:install [--ai=claude|codex|hermes|all]`:** writes the skill where that AI reads it, in its format
   (for Claude Code a `SKILL.md` with name and description frontmatter). Writes atomically, says what it wrote where,
   and replaces only a skill it wrote itself (a marker in the file). `skill:uninstall` removes it again.
@@ -68,13 +68,13 @@ the MCP config in each AI (phase 3).
 
 ## Validation
 
-- [x] `aibus skill` names every MCP tool and every message type of standard v1 (a test fails when one is missing).
-- [ ] `aibus standard` prints standard v1 from the PHAR build, not from the checkout.
-- [x] After `aibus serve` or `skill:install`, `<home>/standard/v1/` holds the README and every type file, written
+- [x] `aibus skill:show` names every MCP tool and every message type of standard v1 (a test fails when one is missing).
+- [x] `aibus skill:standard` prints standard v1 from the PHAR build, not from the checkout.
+- [x] After `aibus serve:start` or `skill:install`, `<home>/standard/v1/` holds the README and every type file, written
   from the `internal` disk to the `home` disk; a changed shipped text replaces the old copy.
-- [ ] The `internal` disk reads and lists `standard/v1/` from inside the PHAR build (`phar://` paths), not only from
+- [x] The `internal` disk reads and lists `standard/v1/` from inside the PHAR build (`phar://` paths), not only from
   the checkout.
-- [ ] The PHAR contains no `docs/` (checked on the build); `box.json` does not list it.
+- [x] The PHAR contains no `docs/` (checked on the build); `box.json` does not list it.
 - [x] A test fails when `resources/standard/v1/` and `docs/standard/v1/` differ.
 - [x] A test fails when a type file in `docs/standard/v1/types/` is not covered by the skill.
 - [ ] `aibus skill:install --ai=claude` writes `~/.claude/skills/aibus/SKILL.md`; a new Claude Code session lists the

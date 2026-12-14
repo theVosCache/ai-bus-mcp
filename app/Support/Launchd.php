@@ -8,7 +8,7 @@ use Phar;
 use Symfony\Component\Process\Process;
 
 /**
- * The launchd user agent that keeps `aibus serve` running (macOS): a plist in ~/Library/LaunchAgents, loaded with
+ * The launchd user agent that keeps the aibus server running (macOS): a plist in ~/Library/LaunchAgents, loaded with
  * launchctl.
  */
 class Launchd
@@ -29,7 +29,7 @@ class Launchd
     {
         $phar = Phar::running(false);
 
-        return $phar !== '' ? [$phar, 'serve'] : [PHP_BINARY, base_path('aibus'), 'serve'];
+        return $phar !== '' ? [$phar, 'serve:start'] : [PHP_BINARY, base_path('aibus'), 'serve:start'];
     }
 
     public static function plist(): string

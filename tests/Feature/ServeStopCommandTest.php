@@ -12,7 +12,7 @@ beforeEach(function () {
 it('stops the running server', function () {
     $process = startServer();
 
-    $this->artisan('serve:stop')->expectsOutputToContain('aibus serve stopped.')->assertExitCode(0);
+    $this->artisan('serve:stop')->expectsOutputToContain('The aibus server stopped.')->assertExitCode(0);
 
     $process->wait();
     expect($process->isRunning())->toBeFalse()
@@ -20,7 +20,7 @@ it('stops the running server', function () {
 });
 
 it('says so when no server runs', function () {
-    $this->artisan('serve:stop')->expectsOutputToContain('aibus serve is not running.')->assertExitCode(0);
+    $this->artisan('serve:stop')->expectsOutputToContain('The aibus server is not running.')->assertExitCode(0);
 });
 
 it('points to service:uninstall when the launchd service keeps it running', function () {
