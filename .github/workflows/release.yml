@@ -1,9 +1,9 @@
 name: Release the PHAR
 
-# Pushing a tag (such as 2026.12.15.1) tests aibus, builds the PHAR with the tag as its version and publishes it as a
-# GitHub release: the asset `aibus`, with that version's section of CHANGELOG.md as the notes. Only tags on master
-# are released. Run it by hand (Actions → Release the PHAR → Run workflow) to build the PHAR as a download without
-# releasing anything.
+# Pushing a version tag (such as 0.1.0, semantic versioning) tests aibus, builds the PHAR with the tag as its version
+# and publishes it as a GitHub release: the asset `aibus`, with that version's section of CHANGELOG.md as the notes.
+# Only tags on master are released. Run it by hand (Actions → Release the PHAR → Run workflow) to build the PHAR as a
+# download without releasing anything; that build's version is the date and run number, as for a local build.
 on:
   push:
     tags:
@@ -30,9 +30,14 @@ jobs:
               echo "::error::Tag ${GITHUB_REF_NAME} (${GITHUB_SHA}) is not on master; refusing to release."
               exit 1
             fi
-            echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+            version="${GITHUB_REF_NAME#v}"
+            if ! [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::Tag ${GITHUB_REF_NAME} is not a version such as 0.1.0 or 1.2.0-beta.1; refusing to release."
+              exit 1
+            fi
+            echo "VERSION=${version}" >> "$GITHUB_ENV"
           else
-            echo "VERSION=$(date -u +%Y.%m.%d).0-dev.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+            echo "VERSION=$(date -u +%Y.%m.%d).${GITHUB_RUN_NUMBER}-dev" >> "$GITHUB_ENV"
           fi
 
       - name: Set up PHP

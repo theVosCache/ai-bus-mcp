@@ -27,13 +27,15 @@ built yet: a Slack driver (5).
 - `./vendor/bin/pint` formats.
 
 ## Build production
-- `php aibus app:build --build-version=YYYY.MM.DD.V`; the binary is `./builds/aibus` (not in git).
+- Local builds: `php aibus app:build --build-version=YYYY.MM.DD.V`; the binary is `./builds/aibus` (not in git).
 - `YYYY.MM.DD` is today. Check the current build with `./builds/aibus --version`: same date → raise `V` by 1; older
   date (or no build) → start at `YYYY.MM.DD.1`.
-- **Releases:** a tag on master (the version, `YYYY.MM.DD.V`) runs `.github/workflows/release.yml`: tests, builds
-  the PHAR with the tag as its version and publishes a GitHub release with it. Its notes are the tag's section of
-  `CHANGELOG.md`, so first move the `[Unreleased]` notes under `## [<version>] - <date>` (and add its link at the
-  bottom), commit, then tag. Keep `[Unreleased]` up to date with every user-facing change.
+- **Releases** use semantic versions (`0.1.0`), like the relay; the date + number above is only for local builds,
+  to see when a PHAR was built. A version tag on master runs `.github/workflows/release.yml`: tests, builds the PHAR
+  with the tag as its version and publishes a GitHub release with it (a tag that is not a version is refused). Its
+  notes are the tag's section of `CHANGELOG.md`, so first move the `[Unreleased]` notes under
+  `## [<version>] - <date>` (and add its link at the bottom), commit, then tag. Keep `[Unreleased]` up to date with
+  every user-facing change.
 - `box.json` must list only directories that exist. `docs/` is developer notes and is never part of the build.
 - The PHAR's command list shows only aibus's own commands plus `mcp:inspector`/`mcp:start`: `config/commands.php`
   hides the `make:mcp-*` generators when `Phar::running()` (they still run by name; a checkout lists them). The

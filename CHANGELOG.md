@@ -1,8 +1,8 @@
 # Changelog
 
-What changed in aibus, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-Versions are dates, `YYYY.MM.DD.N`: the date of the release and its number that day. Each release on GitHub carries
-the PHAR (`aibus`) and its section of this file as its notes.
+What changed in aibus, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
+aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag publishes a GitHub release with the PHAR
+(`aibus`) and that version's section of this file as its notes.
 
 ## [Unreleased]
 
