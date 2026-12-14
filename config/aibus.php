@@ -14,6 +14,17 @@ return [
     'home' => env('AIBUS_HOME', Phar::running() !== '' ? $userHome : storage_path('ai-bus')),
 
     /*
+     * Set to true by `aibus setup` when it succeeded. Until then only setup and help run, and no server starts.
+     */
+    'setup_executed' => (bool) env('AIBUS_SETUP_EXECUTED', false),
+
+    /*
+     * The .env file `aibus setup` writes: the one aibus reads (~/.ai-bus/.env for the PHAR, the project's .env in a
+     * checkout). Tests point it elsewhere.
+     */
+    'env_file' => null,
+
+    /*
      * The person whose agents these are: the <user> in claude@<user>. Lowercase.
      */
     'person' => strtolower((string) env('AIBUS_PERSON', getenv('USER') ?: 'me')),

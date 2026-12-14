@@ -12,6 +12,10 @@
             <directory>./tests/Unit</directory>
         </testsuite>
     </testsuites>
+    <php>
+        <!-- Tests run as if aibus setup succeeded; setup's own tests turn it off. Child processes inherit it. -->
+        <env name="AIBUS_SETUP_EXECUTED" value="true" force="true"/>
+    </php>
     <source>
         <include>
             <directory>./app</directory>

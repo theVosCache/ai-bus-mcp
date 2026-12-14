@@ -9,6 +9,7 @@ use App\Bus\BusRegistry;
 use App\Bus\BusStore;
 use App\Bus\Draft;
 use App\Bus\Posted;
+use App\Bus\Storage\Database;
 use App\Remote\BusRemote;
 use App\Remote\RemoteDrivers;
 use App\Remote\RemoteError;
@@ -241,6 +242,7 @@ class Api
             'version' => (string) config('app.version'),
             'pid' => getmypid(),
             'home' => (string) config('aibus.home'),
+            'schema' => Database::step(),
             'started_at' => $this->startedAt,
             'buses' => $this->busList(),
             'sessions' => $this->sessionList(),

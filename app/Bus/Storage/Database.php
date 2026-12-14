@@ -45,6 +45,22 @@ final class Database
         self::migrate();
     }
 
+    /**
+     * The schema step the database is at (only the server asks this).
+     */
+    public static function step(): int
+    {
+        return (int) DB::connection('aibus')->table('schema_steps')->max('step');
+    }
+
+    /**
+     * The newest schema step this version of aibus knows.
+     */
+    public static function latestStep(): int
+    {
+        return max(array_keys(self::steps()));
+    }
+
     public static function migrate(): void
     {
         $schema = Schema::connection('aibus');

@@ -38,6 +38,12 @@ built yet: a Slack driver (5).
   The Laravel Zero example command `inspire` was removed; do not bring back example commands.
 
 ## Data and configuration
+- `aibus setup` is the first command to run: it creates the data folder (0700), asks the settings and writes them to the
+  `.env` aibus reads (config `aibus.env_file`, else `app()->environmentFilePath()`), then (re)starts the server, which
+  brings the database up to date. It never opens the database itself. On success it writes
+  `AIBUS_SETUP_EXECUTED=true`. Until then `App\Console\Kernel` refuses every command except setup and help-type ones
+  (so no server starts), and the MCP tools answer that aibus is not set up. Tests run with the flag on
+  (`phpunit.xml.dist`); setup's own tests turn it off.
 - `config('aibus.home')` is where data lives: `~/.ai-bus` in the PHAR, `storage/ai-bus` in a checkout. `AIBUS_HOME`
   overrides both. Resolve `~` from `$HOME`; never use a literal `~`.
 - The PHAR reads its `.env` from `~/.ai-bus` (`bootstrap/app.php`); the checkout from the project folder. `.env` is
@@ -123,7 +129,7 @@ built yet: a Slack driver (5).
 ## Conventions
 - PHP 8.3+, PSR-12 via Pint, 4-space indent. Classes `StudlyCase`, methods and variables `camelCase`.
 - Commands live in `app/Commands`. Every command gets a test in `tests/Feature` (`FooCommand` → `FooCommandTest`).
-- Commands are grouped by what they act on (`bus:`, `item:`, `serve:`, `service:`, `skill:`); only `tui`
-  and `wait` stay at the top level (`wait` is the command agents run). The class name follows the name: `item:list` →
+- Commands are grouped by what they act on (`bus:`, `item:`, `serve:`, `service:`, `skill:`); only `setup`,
+  `tui` and `wait` stay at the top level (`wait` is the command agents run). The class name follows the name: `item:list` →
   `ItemListCommand`.
 - Write files that matter atomically (temp file + rename).

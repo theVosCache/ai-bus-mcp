@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Client;
 
 use App\Bus\BusException;
+use App\Console\Kernel;
 use App\Server\Server;
 use Phar;
 use RuntimeException;
@@ -150,6 +151,9 @@ class ServerClient
         $stream = @stream_socket_client('unix://'.$path, $errno, $error, 2);
 
         if ($stream === false && $this->autostart) {
+            if (! Kernel::isSetUp()) {
+                throw new RuntimeException(Kernel::NOT_SET_UP);
+            }
             self::startServer();
             $until = microtime(true) + 10;
             while ($stream === false && microtime(true) < $until) {
@@ -210,7 +214,10 @@ class ServerClient
     /**
      * Starts `aibus serve:start` in the background, detached from this process.
      */
-    public static function startServer(): void
+    /**
+     * @param  array<string, string>  $env  more environment for the server (setup starts it before its flag is saved)
+     */
+    public static function startServer(array $env = []): void
     {
         $script = Phar::running(false) !== '' ? Phar::running(false) : base_path('aibus');
         $command = Phar::running(false) !== ''
@@ -218,6 +225,8 @@ class ServerClient
             : escapeshellarg(PHP_BINARY).' '.escapeshellarg($script).' serve:start';
 
         // The server must use the same home folder as this client, also when that was set in config only.
-        exec('AIBUS_HOME='.escapeshellarg((string) config('aibus.home')).' nohup '.$command.' > /dev/null 2>&1 &');
+        $variables = ['AIBUS_HOME' => (string) config('aibus.home'), ...$env];
+        $prefix = implode(' ', array_map(fn (string $key, string $value) => $key.'='.escapeshellarg($value), array_keys($variables), $variables));
+        exec($prefix.' nohup '.$command.' > /dev/null 2>&1 &');
     }
 }
