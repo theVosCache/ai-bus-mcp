@@ -29,6 +29,9 @@ final class TerminalRunner
 
     private bool $needsRedraw = true;
 
+    /** The terminal settings from before the screen started (`stty -g`), put back exactly at the end. */
+    private ?string $savedSettings = null;
+
     public static function isInteractive(): bool
     {
         return function_exists('stream_isatty') && stream_isatty(STDIN) && stream_isatty(STDOUT);
@@ -41,6 +44,9 @@ final class TerminalRunner
      */
     public function run(Closure $render, Closure $onEvent, Closure $onTick): void
     {
+        $saved = trim((string) shell_exec('stty -g 2>/dev/null'));
+        $this->savedSettings = $saved !== '' ? $saved : null;
+
         $terminal = Terminal::new(infoProvider: SizeFromSttyProvider::new());
         $this->terminal = $terminal;
         $this->display = DisplayBuilder::default(Backend::new($terminal))->fullscreen()->build();
@@ -117,5 +123,10 @@ final class TerminalRunner
         $this->terminal = $this->display = null;
         $terminal->execute(Actions::cursorShow(), Actions::alternateScreenDisable(), Actions::reset());
         $terminal->disableRawMode();
+
+        // php-term restores its own copy of the settings, which can differ (PENDIN); put back what was there.
+        if ($this->savedSettings !== null) {
+            exec('stty '.escapeshellarg($this->savedSettings).' 2>/dev/null');
+        }
     }
 }

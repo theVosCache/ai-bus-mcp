@@ -30,7 +30,8 @@ it draws the tabs and the open items and quits on `q`. Not tried by the user yet
   `TickResult` and a trimmed `TerminalRunner`; the tabs are one screen class, not mdvrc's `TabbedViewer` (no lock
   screen is needed).
 - Tabs: Open, Closed (finished items, newest first; Enter shows the thread), Agents, History, Buses.
-- Keys: Tab/Shift+Tab tabs, `b` bus, ↑↓ select, `R` resync, `S` restart the server (after `y`), `q` quit. History: `p`
+- Keys: Tab/Shift+Tab tabs, `b` bus, ↑↓ select, `R` resync, `S` restart the server (after `y`), `q`, Ctrl+C or Ctrl+D quit (in raw mode Ctrl+C is a key,
+  not a signal; other Control keys do nothing). History: `p`
   removes closed items older than the retention (after `y`, like `aibus item:prune`).
 - A thread reads as a conversation: each message with its writer (in their own colour) and time on top, its text
   behind a bar (also on wrapped lines), an empty line between messages, replies indented. Open: Enter thread, `c` close (then `y`), `r` FYI reply.

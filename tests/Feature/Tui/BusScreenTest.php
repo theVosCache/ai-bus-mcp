@@ -11,6 +11,7 @@ use App\Tui\TickResult;
 use PhpTui\Term\Event\CharKeyEvent;
 use PhpTui\Term\Event\CodedKeyEvent;
 use PhpTui\Term\KeyCode;
+use PhpTui\Term\KeyModifiers;
 use Tests\Support\ApiBackend;
 
 beforeEach(function () {
@@ -307,4 +308,15 @@ it('says when there is nothing to prune', function () {
     ($this->press)(KeyCode::Tab, KeyCode::Tab, KeyCode::Tab, 'p');
 
     expect(($this->text)())->toContain('Nothing to remove: no closed item is older than 30 days.');
+});
+
+it('quits on Ctrl+C and Ctrl+D, which arrive as keys while the terminal is in raw mode', function (string $char) {
+    expect($this->screen->handle(CharKeyEvent::new($char, KeyModifiers::CONTROL)))->toBe(TickResult::Quit);
+})->with(['c', 'd']);
+
+it('does not take other Control keys for the plain letter', function () {
+    $this->screen->handle(CharKeyEvent::new('c', KeyModifiers::CONTROL | KeyModifiers::SHIFT));
+    $this->screen->handle(CharKeyEvent::new('r', KeyModifiers::CONTROL));
+
+    expect(($this->text)())->not->toContain('Close local/')->not->toContain('FYI reply to');
 });

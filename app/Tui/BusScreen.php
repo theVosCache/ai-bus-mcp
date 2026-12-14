@@ -9,6 +9,7 @@ use Illuminate\Support\Carbon;
 use PhpTui\Term\Event\CharKeyEvent;
 use PhpTui\Term\Event\CodedKeyEvent;
 use PhpTui\Term\KeyCode;
+use PhpTui\Term\KeyModifiers;
 use PhpTui\Tui\Color\AnsiColor;
 use PhpTui\Tui\Extension\Core\Widget\Buffer\BufferContext;
 use PhpTui\Tui\Extension\Core\Widget\BufferWidget;
@@ -171,6 +172,11 @@ final class BusScreen
 
     public function handle(object $event): TickResult
     {
+        // In raw mode Ctrl+C and Ctrl+D are keys, not signals: they quit. Other Control keys are not the plain letter.
+        if ($event instanceof CharKeyEvent && ($event->modifiers & KeyModifiers::CONTROL) !== 0) {
+            return in_array(strtolower($event->char), ['c', 'd'], true) ? TickResult::Quit : TickResult::Idle;
+        }
+
         $char = $event instanceof CharKeyEvent ? $event->char : null;
         $code = $event instanceof CodedKeyEvent ? $event->code : null;
 
