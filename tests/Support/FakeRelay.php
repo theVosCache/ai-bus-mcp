@@ -98,6 +98,11 @@ final class FakeRelay implements RemoteDriver
                 });
             }
 
+            public function threads(): PromiseInterface
+            {
+                return $this->relay->call(fn () => array_values(array_unique(array_filter(array_column($this->relay->events[$this->channel] ?? [], 'id')))));
+            }
+
             public function pull(?string $cursor): PromiseInterface
             {
                 return $this->relay->call(function () use ($cursor) {
@@ -167,6 +172,14 @@ final class FakeRelay implements RemoteDriver
         $events = array_slice(array_values(array_filter($this->events[$channel] ?? [], fn (array $event) => $event['seq'] > $after)), 0, $limit);
 
         return ['events' => array_map(fn (array $event) => array_diff_key($event, ['client_ref' => 1, 'person' => 1]), $events), 'next_after' => $events === [] ? $after : end($events)['seq']];
+    }
+
+    /**
+     * Removes a thread on the relay, as an admin would by hand.
+     */
+    public function deleteThread(string $channel, string $id): void
+    {
+        $this->events[$channel] = array_values(array_filter($this->events[$channel] ?? [], fn (array $event) => $event['id'] !== $id));
     }
 
     /**

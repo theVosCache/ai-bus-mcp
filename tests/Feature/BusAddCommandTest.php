@@ -17,8 +17,8 @@ it('adds a bus on a remote, asking the token without showing it', function () {
 
     $this->artisan("bus:add team --remote=relay --set=url={$relay['url']}")
         ->expectsQuestion('Token: your token, made on the relay\'s tokens page', $relay['token'])
-        ->expectsQuestion('Bus: the bus on the relay; the same name as this bus when left out (optional)', '')
-        ->expectsQuestion('Ca_file: a CA file to trust, for a relay with a local certificate (Herd: ~/Library/Application Support/Herd/config/valet/CA/LaravelValetCASelfSigned.pem) (optional)', '')
+        ->expectsQuestion('Bus on the relay: the bus on the relay; the same name as this bus when left out (optional)', '')
+        ->expectsQuestion('CA file: a CA file to trust, for a relay with a local certificate (Herd: ~/Library/Application Support/Herd/config/valet/CA/LaravelValetCASelfSigned.pem) (optional)', '')
         ->expectsOutputToContain('Added bus team on relay.')
         ->expectsOutputToContain('token: …1234')
         ->doesntExpectOutputToContain($relay['token'])

@@ -11,7 +11,7 @@ namespace App\Commands\Concerns;
 trait AsksRemoteSettings
 {
     /**
-     * @param  list<array{key: string, description: string, required: bool, secret: bool}>  $wanted  the driver's settings to fill
+     * @param  list<array{key: string, label?: string, description: string, required: bool, secret: bool}>  $wanted  the driver's settings to fill
      * @param  array<string, string>  $given
      * @return array<string, string>|null null when a required setting stays empty
      */
@@ -22,7 +22,7 @@ trait AsksRemoteSettings
             if (array_key_exists($setting['key'], $settings) || (! $setting['required'] && ! $optionalToo)) {
                 continue;
             }
-            $question = ucfirst($setting['key']).': '.$setting['description'].($setting['required'] ? '' : ' (optional)');
+            $question = ($setting['label'] ?? ucfirst($setting['key'])).': '.$setting['description'].($setting['required'] ? '' : ' (optional)');
             $value = match (true) {
                 $setting['secret'] && $this->option('secret-stdin') => trim((string) fgets(STDIN)),
                 $setting['secret'] => (string) $this->secret($question),

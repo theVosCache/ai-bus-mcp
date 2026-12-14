@@ -56,6 +56,35 @@ final class RelayRemote implements Remote
             });
     }
 
+    /**
+     * The relay has no list of its threads, so this reads all its events and keeps their ids. A bus with many events
+     * makes this slow; RemoteSync only asks now and then.
+     */
+    public function threads(): PromiseInterface
+    {
+        return $this->threadsAfter(0, []);
+    }
+
+    /**
+     * @param  array<string, true>  $ids
+     * @return PromiseInterface<list<string>>
+     */
+    private function threadsAfter(int $after, array $ids): PromiseInterface
+    {
+        return $this->request('GET', $this->events().'?'.http_build_query(['after' => $after, 'limit' => self::PAGE]))
+            ->then(function (array $body) use ($after, $ids) {
+                $events = array_values(array_filter((array) ($body['data'] ?? []), 'is_array'));
+                foreach ($events as $event) {
+                    if (is_string($event['id'] ?? null) && $event['id'] !== '') {
+                        $ids[strtoupper($event['id'])] = true;
+                    }
+                }
+                $next = (int) ($body['next_after'] ?? $after);
+
+                return count($events) >= self::PAGE && $next > $after ? $this->threadsAfter($next, $ids) : array_keys($ids);
+            });
+    }
+
     private function events(): string
     {
         return 'buses/'.rawurlencode($this->bus).'/events';

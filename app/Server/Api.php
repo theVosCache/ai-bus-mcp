@@ -706,9 +706,9 @@ class Api
             if ($this->buses->remoteOf($bus) === null) {
                 throw BusException::invalid("'{$bus}' is a local bus; there is nothing to sync.");
             }
-            $done = $this->remoteSync->sync($bus);
+            $done = $this->remoteSync->sync($bus, checkThreads: true);
         } else {
-            $done = $this->remoteSync->syncAll();
+            $done = $this->remoteSync->syncAll(checkThreads: true);
         }
 
         return $this->later($done->then($states), self::REMOTE_CALL_SECONDS, $states);

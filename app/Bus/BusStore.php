@@ -572,6 +572,31 @@ final class BusStore
     }
 
     /**
+     * Drops the threads of a remote bus the remote no longer has (removed there). Only threads the remote had: one
+     * with a message still waiting to be sent stays.
+     *
+     * @param  list<string>  $onRemote  the ids of the threads the remote has
+     * @return list<string> the ids dropped
+     */
+    public function forgetMissing(string $bus, array $onRemote): array
+    {
+        return $this->db()->transaction(function () use ($bus, $onRemote) {
+            $gone = $this->db()->table('items')->where('bus', $bus)->whereNotIn('id', $onRemote === [] ? [''] : $onRemote)
+                ->whereExists(fn ($query) => $query->from('events')->whereColumn('events.bus', 'items.bus')->whereColumn('events.item_id', 'items.id')->whereIn('remote_state', [self::SENT, self::RECEIVED]))
+                ->whereNotExists(fn ($query) => $query->from('events')->whereColumn('events.bus', 'items.bus')->whereColumn('events.item_id', 'items.id')->where('remote_state', self::PENDING))
+                ->pluck('id')->map(fn ($id) => (string) $id)->all();
+
+            foreach ($gone as $id) {
+                $this->db()->table('events')->where('bus', $bus)->where('item_id', $id)->delete();
+                $this->db()->table('items')->where('bus', $bus)->where('id', $id)->delete();
+                $this->logActivity($bus, 'remote', 'forget '.$id, true);
+            }
+
+            return $gone;
+        });
+    }
+
+    /**
      * Records a sync that brought nothing new.
      */
     public function touchCursor(string $bus): void

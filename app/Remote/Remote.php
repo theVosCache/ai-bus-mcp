@@ -38,4 +38,12 @@ interface Remote
      * @return PromiseInterface<RemotePage>
      */
     public function pull(?string $cursor): PromiseInterface;
+
+    /**
+     * The ids of the threads (items) the remote still has, to drop the ones removed there. Null when the remote
+     * cannot tell; then nothing is dropped.
+     *
+     * @return PromiseInterface<list<string>|null>
+     */
+    public function threads(): PromiseInterface;
 }

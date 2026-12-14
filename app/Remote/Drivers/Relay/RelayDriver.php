@@ -28,10 +28,10 @@ final class RelayDriver implements RemoteDriver
     public function settings(): array
     {
         return [
-            new DriverSetting('url', 'where the relay is, such as https://relay.example.com'),
-            new DriverSetting('token', 'your token, made on the relay\'s tokens page', secret: true),
-            new DriverSetting('bus', 'the bus on the relay; the same name as this bus when left out', required: false),
-            new DriverSetting('ca_file', 'a CA file to trust, for a relay with a local certificate (Herd: ~/Library/Application Support/Herd/config/valet/CA/LaravelValetCASelfSigned.pem)', required: false),
+            new DriverSetting('url', 'where the relay is, such as https://relay.example.com', label: 'URL'),
+            new DriverSetting('token', 'your token, made on the relay\'s tokens page', secret: true, label: 'Token'),
+            new DriverSetting('bus', 'the bus on the relay; the same name as this bus when left out', required: false, label: 'Bus on the relay'),
+            new DriverSetting('ca_file', 'a CA file to trust, for a relay with a local certificate (Herd: ~/Library/Application Support/Herd/config/valet/CA/LaravelValetCASelfSigned.pem)', required: false, label: 'CA file'),
         ];
     }
 
@@ -44,7 +44,7 @@ final class RelayDriver implements RemoteDriver
         if (preg_match(self::NAME, $settings['bus'] ?? $bus) !== 1) {
             $problems[] = "'".($settings['bus'] ?? $bus)."' is not a bus name on the relay: lowercase letters, digits and -, at most 40 characters.";
         }
-        if (isset($settings['ca_file']) && ! is_file($settings['ca_file'])) {
+        if (isset($settings['ca_file']) && ! is_file(self::path($settings['ca_file']))) {
             $problems[] = "There is no CA file at {$settings['ca_file']}.";
         }
 
@@ -58,10 +58,22 @@ final class RelayDriver implements RemoteDriver
 
     public function connect(array $settings, string $bus): Remote
     {
-        $tls = isset($settings['ca_file']) ? ['cafile' => $settings['ca_file']] : [];
+        $tls = isset($settings['ca_file']) ? ['cafile' => self::path($settings['ca_file'])] : [];
         $connector = new Connector(['dns' => new SystemResolver, 'tls' => $tls, 'timeout' => self::TIMEOUT]);
         $browser = (new Browser($connector))->withTimeout(self::TIMEOUT)->withRejectErrorResponse(false);
 
         return new RelayRemote($browser, rtrim($settings['url'] ?? '', '/'), $settings['token'] ?? '', $settings['bus'] ?? $bus);
+    }
+
+    /**
+     * A path as typed, with a leading ~ for the home folder.
+     */
+    private static function path(string $path): string
+    {
+        $home = getenv('HOME');
+
+        return is_string($home) && $home !== '' && ($path === '~' || str_starts_with($path, '~/'))
+            ? rtrim($home, '/').substr($path, 1)
+            : $path;
     }
 }

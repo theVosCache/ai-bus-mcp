@@ -54,7 +54,10 @@ it('puts a local bus on a remote with a form built from the driver\'s settings, 
     expect(($this->text)())->toContain('A local bus')->toContain('r: put this bus on a remote');
 
     ($this->press)('r');
-    expect(($this->text)())->toContain('Remote settings · ops · relay')->toContain('url')->toContain('(needed)')->toContain('secret, typed hidden');
+    expect(($this->text)())->toContain('Bus ops · put it on a remote')
+        ->toContain("Putting bus 'ops' on a remote.")
+        ->toContain('relay · A relay in memory, for tests.')
+        ->toContain('Url')->toContain('(needed)')->toContain('secret, typed hidden');
 
     ($this->press)(KeyCode::Enter);
     ($this->type)('https://relay.example.com');
@@ -72,7 +75,7 @@ it('changes the token, and keeps the form with the error when the remote refuses
     ($this->type)('wrong');
     ($this->press)(KeyCode::Enter, 's');
 
-    expect(($this->text)())->toContain('does not accept the token')->toContain('Remote settings · team')
+    expect(($this->text)())->toContain('does not accept the token')->toContain('Bus team · change its remote')->toContain('https://relay.example.com · team')
         ->and(app(BusRegistry::class)->remoteOf('team')->settings['token'])->toBe('first-token-1111');
 
     ($this->press)(KeyCode::Enter);

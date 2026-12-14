@@ -324,3 +324,32 @@ it('makes a remote bus local again, keeping its messages', function () {
         ->and(($this->call)($this->user, 'history', ['bus' => 'team'])['events'])->toHaveCount(1)
         ->and(fn () => ($this->call)($this->claude, 'bus.remote.remove', ['bus' => 'team']))->toThrow(BusException::class, 'managed by the user');
 });
+
+it('drops a thread removed on the relay, but keeps one still waiting to be sent', function () {
+    $this->relay->pushFromElsewhere('team', relayText(MessageType::Task, 'claude@anna', 'TK-JJJJJJ'), 'anna');
+    ($this->call)($this->user, 'bus.sync', ['bus' => 'team']);
+    expect(($this->call)($this->user, 'message.list', ['bus' => 'team'])['items'])->toHaveCount(1);
+
+    $this->relay->deleteThread('team', 'TK-JJJJJJ');
+    $this->relay->online = false;
+    $waiting = ($this->call)($this->claude, 'message.post', ['bus' => 'team', 'type' => 'TASK', 'project' => 'webshop-api', 'tldr' => 'Not sent yet', 'body' => 'Waits.']);
+    $this->relay->online = true;
+    $this->relay->refuseAll = 'Not now.';
+    ($this->call)($this->user, 'bus.sync', ['bus' => 'team']);
+
+    expect(array_column(($this->call)($this->user, 'message.list', ['bus' => 'team', 'all' => true])['items'], 'id'))->toBe([$waiting['id']])
+        ->and(collect(($this->call)($this->user, 'history', ['bus' => 'team'])['events'])->where('id', 'TK-JJJJJJ'))->toBeEmpty()
+        ->and(collect($this->events)->firstWhere('event', 'remote.removed')['data'])->toBe(['bus' => 'team', 'ids' => ['TK-JJJJJJ']]);
+});
+
+it('asks which threads the relay has only now and then on its own', function () {
+    $this->relay->pushFromElsewhere('team', relayText(MessageType::Task, 'claude@anna', 'TK-KKKKKK'), 'anna');
+    $this->timers->tick();
+    $this->relay->deleteThread('team', 'TK-KKKKKK');
+    $this->timers->tick();
+
+    expect(($this->call)($this->user, 'message.list', ['bus' => 'team'])['items'])->toHaveCount(1);
+
+    ($this->call)($this->user, 'bus.sync', ['bus' => 'team']);
+    expect(($this->call)($this->user, 'message.list', ['bus' => 'team'])['items'])->toBe([]);
+});

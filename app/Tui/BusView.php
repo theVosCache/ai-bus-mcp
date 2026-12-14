@@ -144,10 +144,10 @@ final class BusView
     public function widget(): Widget
     {
         if ($this->form !== null) {
-            return Theme::pane("Remote settings · {$this->bus} · {$this->form['driver']}", $this->formWidget());
+            return Theme::pane($this->form['new'] ? "Bus {$this->bus} · put it on a remote" : "Bus {$this->bus} · change its remote", $this->formWidget());
         }
         if ($this->picking !== null) {
-            return Theme::pane("Put '{$this->bus}' on a remote", $this->pickerWidget());
+            return Theme::pane("Bus {$this->bus} · put it on a remote: choose the kind", $this->pickerWidget());
         }
 
         $body = Theme::pane("Bus · {$this->bus}", ParagraphWidget::fromText(Text::fromLines(...$this->lines())));
@@ -185,7 +185,7 @@ final class BusView
         if ($this->remote !== null) {
             foreach ($this->fieldsOf((string) $info['remote']) as $field) {
                 $value = $this->remote['settings'][$field['key']] ?? null;
-                $lines[] = $this->row('  '.$field['key'], $value ?? '–', $value === null ? Theme::muted() : null);
+                $lines[] = $this->row('  '.($field['label'] ?? $field['key']), $value ?? '–', $value === null ? Theme::muted() : null);
             }
             $lines[] = $this->row('Known as', "{$this->remote['name']} ({$this->remote['handle']}): writers on this bus are <ai>@{$this->remote['handle']}");
             foreach ($this->remote['warnings'] ?? [] as $warning) {
@@ -202,7 +202,7 @@ final class BusView
     private function row(string $label, string $value, ?Style $style = null): Line
     {
         return Line::fromSpans(
-            Span::styled(str_pad($label, 12), Theme::muted()),
+            Span::styled(str_pad($label, 20), Theme::muted()),
             $style !== null ? Span::styled($value, $style) : Span::fromString($value),
         );
     }
@@ -261,13 +261,21 @@ final class BusView
      */
     private function fieldsOf(string $driver): array
     {
+        return $this->driver($driver)['settings'] ?? [];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function driver(string $name): ?array
+    {
         foreach ($this->loadDrivers() as $candidate) {
-            if ($candidate['name'] === $driver) {
-                return $candidate['settings'];
+            if ($candidate['name'] === $name) {
+                return $candidate;
             }
         }
 
-        return [];
+        return null;
     }
 
     private function pickDriver(): void
@@ -400,7 +408,16 @@ final class BusView
     private function formWidget(): Widget
     {
         $form = $this->form;
-        $lines = [];
+        $lines = [
+            Line::fromSpans(Span::styled($form['new']
+                ? "Putting bus '{$this->bus}' on a remote. Its messages will be shared there, with everyone on that remote bus."
+                : "Changing the remote of bus '{$this->bus}'. Only the settings you change are sent; the rest stays.", Theme::accent()->addModifier(Modifier::BOLD))),
+            $this->row('Remote', $form['driver'].' · '.($this->driver($form['driver'])['description'] ?? '')),
+        ];
+        if (! $form['new'] && isset($this->info['where'])) {
+            $lines[] = $this->row('Now', (string) $this->info['where']);
+        }
+        $lines[] = Line::fromString(' ');
         foreach ($form['fields'] as $index => $field) {
             $key = $field['key'];
             $selected = $index === $form['selected'];
@@ -417,11 +434,13 @@ final class BusView
                 $style = $current === '' ? Theme::muted() : null;
             }
             $lines[] = Line::fromSpans(
-                Span::styled(($selected ? '› ' : '  ').str_pad($key, 10), $selected ? Theme::highlight() : Theme::accent()),
+                Span::styled(($selected ? '› ' : '  ').str_pad((string) ($field['label'] ?? $key), 18), $selected ? Theme::highlight() : Theme::accent()),
                 $style !== null ? Span::styled(' '.$value, $style) : Span::fromString(' '.$value),
             );
-            $lines[] = Line::fromSpans(Span::styled('    '.$field['description'].($field['required'] ? '' : ' (optional)').($field['secret'] ? ' · secret, typed hidden' : ''), Theme::muted()));
+            $lines[] = Line::fromSpans(Span::styled('    '.ucfirst((string) $field['description']).($field['required'] ? '' : ' (optional)').($field['secret'] ? ' · secret, typed hidden' : ''), Theme::muted()));
         }
+        $lines[] = Line::fromString(' ');
+        $lines[] = Line::fromSpans(Span::styled('Press s to save: aibus first asks the remote whose credentials these are, and saves nothing when it refuses them.', Theme::muted()));
 
         return ParagraphWidget::fromText(Text::fromLines(...$lines));
     }

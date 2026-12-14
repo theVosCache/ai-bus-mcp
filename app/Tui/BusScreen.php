@@ -593,9 +593,27 @@ final class BusScreen
         return TableWidget::default()
             ->header(TableRow::fromCells(...array_map(fn (string $title) => TableCell::fromLine(Line::fromString($title)), $header)))
             ->rows(...array_map(fn (array $row) => TableRow::fromStrings(...$row), $rows))
-            ->widths(...array_map(fn (int $width) => $width === 0 ? Constraint::min(10) : Constraint::length($width), $widths))
+            ->widths(...array_map(fn (int $width, int $column) => $width === 0 ? Constraint::min(10) : Constraint::length($this->fit($header, $rows, $column, $width)), $widths, array_keys($widths)))
             ->select($this->selected[$tab])
             ->highlightStyle(Theme::highlight());
+    }
+
+    /**
+     * A column's width: as wide as its title and its longest value, so a long bus name or agent id fits, up to 40
+     * characters (or the given width, when that is wider).
+     *
+     * @param  list<string>  $header
+     * @param  list<list<string>>  $rows
+     */
+    private function fit(array $header, array $rows, int $column, int $guide): int
+    {
+        $longest = mb_strlen($header[$column] ?? '');
+        foreach ($rows as $row) {
+            $longest = max($longest, mb_strlen((string) ($row[$column] ?? '')));
+        }
+
+        // One more for the space between columns.
+        return min($longest, max($guide, 40)) + 1;
     }
 
     /**

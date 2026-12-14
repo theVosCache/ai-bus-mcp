@@ -15,6 +15,11 @@
     <php>
         <!-- Tests run as if aibus setup succeeded; setup's own tests turn it off. Child processes inherit it. -->
         <env name="AIBUS_SETUP_EXECUTED" value="true" force="true"/>
+        <!-- The defaults, whatever a checkout's .env says (aibus setup writes one). -->
+        <env name="AIBUS_PERSON" value="matthijs" force="true"/>
+        <env name="AIBUS_RATE_PER_HOUR" value="30" force="true"/>
+        <env name="AIBUS_RETENTION_DAYS" value="30" force="true"/>
+        <env name="AIBUS_REMOTE_INTERVAL" value="15" force="true"/>
     </php>
     <source>
         <include>

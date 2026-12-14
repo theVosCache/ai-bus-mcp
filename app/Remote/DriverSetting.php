@@ -14,13 +14,22 @@ final readonly class DriverSetting
         public string $description,
         public bool $required = true,
         public bool $secret = false,
+        public string $label = '',
     ) {}
 
     /**
-     * @return array{key: string, description: string, required: bool, secret: bool}
+     * How the setting is named for people (the TUI's form); the key when the driver gives no label.
+     */
+    public function label(): string
+    {
+        return $this->label !== '' ? $this->label : ucfirst(str_replace('_', ' ', $this->key));
+    }
+
+    /**
+     * @return array{key: string, label: string, description: string, required: bool, secret: bool}
      */
     public function toArray(): array
     {
-        return ['key' => $this->key, 'description' => $this->description, 'required' => $this->required, 'secret' => $this->secret];
+        return ['key' => $this->key, 'label' => $this->label(), 'description' => $this->description, 'required' => $this->required, 'secret' => $this->secret];
     }
 }

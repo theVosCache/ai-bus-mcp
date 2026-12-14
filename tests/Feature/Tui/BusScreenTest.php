@@ -373,3 +373,11 @@ it('marks a message the remote refused in the thread', function () {
     expect(renderWidget($screen->build(), 160, 40))->toContain('held by codex@anna')
         ->toContain('refused by the remote: This task is already claimed by codex@anna.');
 });
+
+it('makes the Bus column as wide as the longest bus name', function () {
+    $backend = new ApiBackend($this->api, 980);
+    $backend->call('bus.add', ['name' => 'relay-team-for-everyone']);
+    $fyi = $this->api->handle($this->claude, 'message.post', ['bus' => 'relay-team-for-everyone', 'type' => 'FYI', 'tldr' => 'Staging is down']);
+
+    expect(renderWidget((new BusScreen($backend))->build(), 160))->toContain('relay-team-for-everyone '.$fyi['id']);
+});

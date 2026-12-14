@@ -13,8 +13,8 @@ it('says there is nothing to sync without a remote bus', function () {
 it('syncs a relay bus over HTTP: posts go out, posts from elsewhere come in', function () {
     $this->artisan("bus:add team --remote=relay --set=url={$this->relay['url']}")
         ->expectsQuestion('Token: your token, made on the relay\'s tokens page', $this->relay['token'])
-        ->expectsQuestion('Bus: the bus on the relay; the same name as this bus when left out (optional)', '')
-        ->expectsQuestion('Ca_file: a CA file to trust, for a relay with a local certificate (Herd: ~/Library/Application Support/Herd/config/valet/CA/LaravelValetCASelfSigned.pem) (optional)', '')
+        ->expectsQuestion('Bus on the relay: the bus on the relay; the same name as this bus when left out (optional)', '')
+        ->expectsQuestion('CA file: a CA file to trust, for a relay with a local certificate (Herd: ~/Library/Application Support/Herd/config/valet/CA/LaravelValetCASelfSigned.pem) (optional)', '')
         ->expectsOutputToContain('Added bus team on relay.')
         ->assertExitCode(0);
 

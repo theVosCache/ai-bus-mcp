@@ -32,6 +32,15 @@ final class RemoteSync
     /** @var array<string, Deferred<array<string, mixed>>> the sync queued after the running one */
     private array $queued = [];
 
+    /** How often (seconds) a sync also asks the remote which threads it still has. */
+    public const CHECK_THREADS_EVERY = 300;
+
+    /** @var array<string, float> when each bus last asked which threads the remote has */
+    private array $threadsCheckedAt = [];
+
+    /** @var array<string, true> buses whose next sync asks which threads the remote has, whenever it was last done */
+    private array $checkThreads = [];
+
     /** @var array<string, array{error: ?string, failed_at: ?string}> */
     private array $errors = [];
 
@@ -59,9 +68,9 @@ final class RemoteSync
      *
      * @return PromiseInterface<list<array<string, mixed>>>
      */
-    public function syncAll(): PromiseInterface
+    public function syncAll(bool $checkThreads = false): PromiseInterface
     {
-        return all(array_map(fn (string $bus) => $this->sync($bus), $this->buses->remoteBuses()));
+        return all(array_map(fn (string $bus) => $this->sync($bus, $checkThreads), $this->buses->remoteBuses()));
     }
 
     /**
@@ -69,8 +78,12 @@ final class RemoteSync
      *
      * @return PromiseInterface<array<string, mixed>>
      */
-    public function sync(string $bus): PromiseInterface
+    public function sync(string $bus, bool $checkThreads = false): PromiseInterface
     {
+        if ($checkThreads) {
+            $this->checkThreads[$bus] = true;
+        }
+
         if ($this->buses->remoteOf($bus) === null) {
             return resolve($this->state($bus));
         }
@@ -180,6 +193,7 @@ final class RemoteSync
                 throw $error;
             })
             ->then(fn () => $this->pullAll($bus, $remote))
+            ->then(fn () => $this->checkThreads($bus, $remote))
             ->then(function () use (&$pushError) {
                 if ($pushError !== null) {
                     throw $pushError;
@@ -247,6 +261,33 @@ final class RemoteSync
             $this->store->receive($bus, $page->events, $page->cursor);
 
             return $page->more ? $this->pullAll($bus, $remote) : null;
+        });
+    }
+
+    /**
+     * Now and then (and when asked, such as a manual sync): drop the local threads the remote no longer has.
+     *
+     * @return PromiseInterface<null>
+     */
+    private function checkThreads(string $bus, Remote $remote): PromiseInterface
+    {
+        $due = isset($this->checkThreads[$bus]) || microtime(true) - ($this->threadsCheckedAt[$bus] ?? 0) >= self::CHECK_THREADS_EVERY;
+        if (! $due) {
+            return resolve(null);
+        }
+        unset($this->checkThreads[$bus]);
+        $this->threadsCheckedAt[$bus] = microtime(true);
+
+        return $remote->threads()->then(function (?array $ids) use ($bus) {
+            if ($ids === null) {
+                return null;
+            }
+            $gone = $this->store->forgetMissing($bus, $ids);
+            if ($gone !== []) {
+                $this->emit('remote.removed', ['bus' => $bus, 'ids' => $gone]);
+            }
+
+            return null;
         });
     }
 
