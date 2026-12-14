@@ -13,7 +13,7 @@ phase: what it builds, what it needs before it can start, and how to confirm it 
 | [4](phase-4-tui.md) | TUI | Done |
 | [5](phase-5-slack.md) | Slack remote | Next |
 | [6](phase-6-polish.md) | More remotes and polish | Optional |
-| [7](phase-7-relay.md) | Own relay | Only if Slack is not enough |
+| [7](phase-7-relay.md) | Own relay | Relay server built; aibus side waits for phase 5 |
 | [8](phase-8-push.md) | Push adapters | Optional |
 
 ## Every phase
