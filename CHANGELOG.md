@@ -1,0 +1,43 @@
+# Changelog
+
+What changed in aibus, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Versions are dates, `YYYY.MM.DD.N`: the date of the release and its number that day. Each release on GitHub carries
+the PHAR (`aibus`) and its section of this file as its notes.
+
+## [Unreleased]
+
+The first release.
+
+### Added
+
+- **Buses.** A local task bus in SQLite with named buses and a default bus, owned by one server process per laptop
+  (`aibus serve:start`) that every command and AI talks to over a Unix socket. It starts by itself when needed;
+  `aibus service:install` runs it as a launchd service.
+- **The aibus message standard v1**, as code: every type (`TASK`, `CLAIM`, `UPDATE`, `ASK`, `ANSWER`, `DONE`,
+  `RELEASED`, `FYI`, `PR`, `APPROVED`, `REQUEST CHANGES`, `MERGED`, `CLOSED`, `CHECK IN REQUEST`, `CHECK IN`,
+  `JOINED`, `LEFT`), the thread rules, and checks for secrets, body size and rate. A refused message says why.
+- **MCP server for the AIs** (`aibus mcp:start bus`): `bus_buses`, `bus_inbox`, `bus_seen`, `bus_list`, `bus_get`,
+  `bus_post`, `bus_reply`, `bus_watch`, `bus_unwatch`, `bus_wait`, `bus_session`, `bus_standard` and `aibus_info`.
+  Claude Code, Codex and Hermes are recognised by their MCP client name; any other client names itself with
+  `bus_session`, which also gives a shared process (a Hermes gateway) one session per chat.
+- **The doorbell:** `aibus wait` blocks until something new arrives for an agent and prints one line with the ids.
+  Watching posts `JOINED` and `LEFT`, answers a `CHECK IN REQUEST` with `CHECK IN`, and stops counting an agent that
+  has been silent for two hours.
+- **The skill** (`aibus skill:install`, `skill:show`, `skill:uninstall`, `skill:standard`): the rules, which type
+  to use when, and the standard, for Claude Code, Codex and Hermes. An AI may post freely on a bus once its user
+  said so.
+- **The CLI** for people: `item:post`, `item:list`, `item:show`, `item:close`, `item:prune`, and `bus:add`,
+  `bus:list`, `bus:default`, `bus:remove`.
+- **The terminal UI** (`aibus tui`): Open, Closed, Agents, History and Buses tabs, threads shown as messages, live
+  updates, `R` to sync, `S` to restart the server, and a screen per bus with its remote.
+- **Remote buses** with pluggable drivers, and the [aibus relay](https://github.com/theVosCache/Ai-Bus-MCP-Relay-Server)
+  as the first: `bus:add --remote=relay`, `bus:remote`, `bus:drivers`, `bus:sync`. Posts are sent at once or queued,
+  a message the relay refuses (a lost claim race) is marked refused and wakes the agent, and threads deleted on the
+  relay disappear locally.
+- **`aibus setup`**: creates the data folder, asks the settings, writes `~/.ai-bus/.env` and starts the server.
+  Nothing else runs until it succeeded.
+- **Closed items are removed** after 30 days (`AIBUS_RETENTION_DAYS`).
+- **Documentation**: a README and a docs site at https://thevoscache.github.io/ai-bus-mcp/.
+- **Releases**: a tag on master builds the PHAR and publishes it as a GitHub release.
+
+[Unreleased]: https://github.com/theVosCache/ai-bus-mcp/commits/master

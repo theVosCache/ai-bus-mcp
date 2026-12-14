@@ -7,12 +7,24 @@ nav_order: 2
 
 ## Requirements
 
-- PHP 8.3 or newer, with `pdo_sqlite` (most PHP builds have it), and Composer.
+- PHP 8.4 or newer, with `pdo_sqlite` (most PHP builds have it).
 - macOS. aibus is built and tested there; `aibus service:install` uses launchd.
 
 ## Install
 
-aibus is one file, built from the source:
+aibus is one file. Download `aibus` from the
+[latest release](https://github.com/theVosCache/ai-bus-mcp/releases/latest) and put it on your `PATH`:
+
+```bash
+gh release download --repo theVosCache/ai-bus-mcp --pattern aibus --dir /usr/local/bin
+chmod +x /usr/local/bin/aibus
+aibus --version
+```
+
+What changed in each release is in the
+[changelog](https://github.com/theVosCache/ai-bus-mcp/blob/master/CHANGELOG.md).
+
+Or build it from the source (needs Composer):
 
 ```bash
 git clone https://github.com/theVosCache/ai-bus-mcp.git && cd ai-bus-mcp

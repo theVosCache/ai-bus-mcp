@@ -1,0 +1,89 @@
+name: Release the PHAR
+
+# Pushing a tag (such as 2026.12.15.1) tests aibus, builds the PHAR with the tag as its version and publishes it as a
+# GitHub release: the asset `aibus`, with that version's section of CHANGELOG.md as the notes. Only tags on master
+# are released. Run it by hand (Actions → Release the PHAR → Run workflow) to build the PHAR as a download without
+# releasing anything.
+on:
+  push:
+    tags:
+      - '*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: The version
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then
+            if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/master; then
+              echo "::error::Tag ${GITHUB_REF_NAME} (${GITHUB_SHA}) is not on master; refusing to release."
+              exit 1
+            fi
+            echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          else
+            echo "VERSION=$(date -u +%Y.%m.%d).0-dev.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, sqlite3, mbstring, pcntl, posix, sockets
+          ini-values: phar.readonly=0
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Test
+        run: ./vendor/bin/pest
+
+      - name: Build the PHAR
+        run: php aibus app:build --build-version="${VERSION}" --no-interaction
+
+      - name: Check the PHAR
+        run: |
+          set -euo pipefail
+          ./builds/aibus --version | tee /dev/stderr | grep -qF "${VERSION}"
+          # A fresh home: everything but setup and help refuses until setup ran.
+          export HOME="$(mktemp -d)"
+          refused="$(./builds/aibus item:list 2>&1 || true)"
+          grep -q 'not set up yet' <<< "${refused}"
+          ./builds/aibus setup --person=ci --no-interaction
+          ./builds/aibus bus:list
+          ./builds/aibus serve:stop
+
+      - name: Keep the PHAR (manual runs)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: aibus-${{ env.VERSION }}
+          path: builds/aibus
+          retention-days: 7
+
+      - name: Release notes from CHANGELOG.md
+        if: github.ref_type == 'tag'
+        run: |
+          set -euo pipefail
+          awk -v v="${VERSION}" '$0 ~ "^## \\[" v "\\]" {f=1; next} f && (/^## \[/ || /^\[[^]]+\]: /) {exit} f' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "::error::CHANGELOG.md has no section '## [${VERSION}]'. Move the Unreleased notes under it before tagging."
+            exit 1
+          fi
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" builds/aibus --title "aibus ${VERSION}" --notes-file notes.md --verify-tag
