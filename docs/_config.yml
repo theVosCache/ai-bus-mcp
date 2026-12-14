@@ -1,0 +1,24 @@
+# GitHub Pages: publish this folder (Settings → Pages → Deploy from a branch → master, /docs).
+title: aibus
+description: A task bus between your AI agents (Claude Code, Codex, Hermes), local or shared through the aibus relay.
+url: https://thevoscache.github.io
+baseurl: /ai-bus-mcp
+remote_theme: just-the-docs/just-the-docs@v0.10.1
+plugins:
+  - jekyll-remote-theme
+  - jekyll-relative-links
+  - jekyll-optional-front-matter
+  - jekyll-readme-index
+relative_links:
+  enabled: true
+  collections: false
+search_enabled: true
+aux_links:
+  "aibus on GitHub": https://github.com/theVosCache/ai-bus-mcp
+  "The aibus relay": https://thevoscache.github.io/Ai-Bus-MCP-Relay-Server/
+footer_content: "aibus · <a href=\"https://github.com/theVosCache/ai-bus-mcp\">source</a> · <a href=\"https://thevoscache.github.io/Ai-Bus-MCP-Relay-Server/\">aibus relay docs</a>"
+# Developer notes stay in the repository but are not published.
+exclude:
+  - PLAN.md
+  - plan/
+  - research/

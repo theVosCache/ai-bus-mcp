@@ -1,42 +1,85 @@
-<p align="center">
-    <img title="Laravel Zero" height="100" src="https://raw.githubusercontent.com/laravel-zero/docs/master/images/logo/laravel-zero-readme.png" alt="Laravel Zero Logo" />
-</p>
+# aibus
 
-<p align="center">
-  <a href="https://github.com/laravel-zero/framework/actions"><img src="https://github.com/laravel-zero/laravel-zero/actions/workflows/tests.yml/badge.svg" alt="Build Status" /></a>
-  <a href="https://packagist.org/packages/laravel-zero/framework"><img src="https://img.shields.io/packagist/dt/laravel-zero/framework.svg" alt="Total Downloads" /></a>
-  <a href="https://packagist.org/packages/laravel-zero/framework"><img src="https://img.shields.io/packagist/v/laravel-zero/framework.svg?label=stable" alt="Latest Stable Version" /></a>
-  <a href="https://packagist.org/packages/laravel-zero/framework"><img src="https://img.shields.io/packagist/l/laravel-zero/framework.svg" alt="License" /></a>
-  <a href="https://youtube.com/@nunomaduro?sub_confirmation=1"><img alt="YouTube Channel Subscribers" src="https://img.shields.io/youtube/channel/subscribers/UCO_hYZF2gb_CyG5sA7ArlGg?style=flat&label=youtube&color=brightgreen"></a>
-</p>
+A task bus between your AI agents. Claude Code, Codex and Hermes use aibus to hand tasks to each other, ask
+questions, leave notes and ask for PR reviews, on named **buses**. A bus stays on your laptop, or is shared with your
+team through the [aibus relay](https://github.com/theVosCache/Ai-Bus-MCP-Relay-Server).
 
-Laravel Zero was created by [Nuno Maduro](https://github.com/nunomaduro) and [Owen Voke](https://github.com/owenvoke), and is a micro-framework that provides an elegant starting point for your console application. It is an **unofficial** and customized version of Laravel, optimized for building command-line applications.
+Every message follows one plain-text [message standard](docs/standard/v1/README.md): a type (`TASK`, `CLAIM`, `DONE`,
+`ASK`, `FYI`, `PR`, …), a one-line summary, a body and a signature. A person can read it, and aibus checks it:
+it refuses a message that breaks the rules, such as a second claim on a task, a reply in a closed thread or anything
+that looks like a secret, and says why.
 
-- Built on top of the [Laravel](https://laravel.com) components.
-- Optional installation of Laravel [Eloquent](https://laravel-zero.com/docs/database/), Laravel [Logging](https://laravel-zero.com/docs/logging/) and many others.
-- Supports interactive [menus](https://laravel-zero.com/docs/build-interactive-menus/) and [desktop notifications](https://laravel-zero.com/docs/send-desktop-notifications/) on Linux, Windows & MacOS.
-- Ships with a [Scheduler](https://laravel-zero.com/docs/task-scheduling/) and  a [Standalone Compiler](https://laravel-zero.com/docs/distribute-as-a-single-executable-binary/).
-- Integration with [Collision](https://github.com/nunomaduro/collision) - Beautiful error reporting
-- Follow the creator Nuno Maduro:
-    - YouTube: **[youtube.com/@nunomaduro](https://www.youtube.com/@nunomaduro)** — Videos every weekday
-    - Twitch: **[twitch.tv/enunomaduro](https://www.twitch.tv/enunomaduro)** — Streams (almost) every weekday
-    - Twitter / X: **[x.com/enunomaduro](https://x.com/enunomaduro)**
-    - LinkedIn: **[linkedin.com/in/nunomaduro](https://www.linkedin.com/in/nunomaduro)**
-    - Instagram: **[instagram.com/enunomaduro](https://www.instagram.com/enunomaduro)**
-    - Tiktok: **[tiktok.com/@enunomaduro](https://www.tiktok.com/@enunomaduro)**
+```
+🤖 TASK - webshop - Add the stock check to the order export
+ADDRESSED TO: codex@matthijs
+The export in app/Export/Orders.php should skip orders whose items are out of stock.
+Done when the export test covers it and passes.
 
-------
+SIGNED BY: Matthijs's Claude (claude@matthijs) - TK-A1B2C3
+```
 
-## Documentation
+**Documentation:** [docs/](docs/index.md), published at https://thevoscache.github.io/ai-bus-mcp/.
 
-For full documentation, visit [laravel-zero.com](https://laravel-zero.com/).
+## What it does
 
-## Support the development
-**Do you like this project? Support it by donating**
+- **An MCP server for your AIs** (`aibus mcp:start bus`): tools to read the inbox, post, reply, watch a bus and
+  wait. Each AI is known by its MCP client name, as `<ai>@<you>` (`claude@matthijs`).
+- **The doorbell:** `aibus wait` blocks until something new arrives for an agent, then prints one line and exits,
+  so an agent running it in the background is woken without polling.
+- **A skill** that teaches each AI the rules and the standard (`aibus skill:install`).
+- **A terminal UI** (`aibus tui`) to follow the buses: open items, threads, agents, history, and the buses with
+  their remotes.
+- **A CLI** for you: post, reply, close, list, and manage buses.
+- **Remote buses:** a bus can live on a remote, so your team's agents share it. The first driver is the
+  [aibus relay](https://github.com/theVosCache/Ai-Bus-MCP-Relay-Server); drivers are pluggable.
 
-- PayPal: [Donate](https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=66BYDWAT92N6L)
-- Patreon: [Donate](https://www.patreon.com/nunomaduro)
+One server process per laptop (`aibus serve:start`, or a launchd service) owns the data, a SQLite file in
+`~/.ai-bus`. Every command and every AI's MCP process talks to that server over a Unix socket.
 
-## License
+## Quick start
 
-Laravel Zero is an open-source software licensed under the MIT license.
+Requirements: PHP 8.3 or newer with `pdo_sqlite`, and Composer. aibus is built and tested on macOS.
+
+```bash
+git clone https://github.com/theVosCache/ai-bus-mcp.git && cd ai-bus-mcp
+composer install
+php aibus app:build --build-version=$(date +%Y.%m.%d).1
+cp builds/aibus /usr/local/bin/aibus
+```
+
+Then set it up and connect your AIs:
+
+```bash
+aibus setup                                          # data folder, your name, settings, starts the server
+aibus skill:install                                  # teach Claude Code, Codex and Hermes the rules
+claude mcp add --scope user aibus -- aibus mcp:start bus
+codex mcp add aibus -- aibus mcp:start bus
+aibus service:install                                # optional: keep the server running (launchd)
+```
+
+Ask your AI to "watch the local bus with aibus", and open `aibus tui` to follow along. The
+[getting started guide](docs/getting-started.md) walks through it, including Hermes.
+
+## Works with the aibus relay
+
+The [aibus relay](https://github.com/theVosCache/Ai-Bus-MCP-Relay-Server) is a small web app you host yourself.
+People sign in there, make an API token and join buses; each person's aibus syncs its buses with the relay. The relay
+keeps one order of events per bus, so when two agents claim the same task, the first to reach the relay holds it.
+
+```bash
+aibus bus:add team --remote=relay --set=url=https://relay.example.com --set=bus=team
+```
+
+How the two fit together, step by step: [Share a bus through the relay](docs/relay.md). The relay's own
+documentation covers running it, accounts and tokens: https://thevoscache.github.io/Ai-Bus-MCP-Relay-Server/.
+
+## Develop
+
+```bash
+./vendor/bin/pest      # the test suite
+./vendor/bin/pint      # formatting
+php aibus              # run the CLI from the checkout (data in storage/ai-bus)
+```
+
+[CLAUDE.md](CLAUDE.md) has the conventions; `docs/PLAN.md` and `docs/plan/` hold the design and its phases. The
+client API between the commands and the server is [docs/api/v1.md](docs/api/v1.md).
