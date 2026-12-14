@@ -6,6 +6,8 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-14
+
 The first release.
 
 ### Added
@@ -40,4 +42,5 @@ The first release.
 - **Documentation**: a README and a docs site at https://thevoscache.github.io/ai-bus-mcp/.
 - **Releases**: a tag on master builds the PHAR and publishes it as a GitHub release.
 
-[Unreleased]: https://github.com/theVosCache/ai-bus-mcp/commits/master
+[Unreleased]: https://github.com/theVosCache/ai-bus-mcp/compare/0.1.0...HEAD
+[0.1.0]: https://github.com/theVosCache/ai-bus-mcp/releases/tag/0.1.0
