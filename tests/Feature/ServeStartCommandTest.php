@@ -69,3 +69,18 @@ it('connects again after a restart of the server and keeps watching', function (
         ->and($sessions[0]['watching'])->toBe(['local'])
         ->and(array_column(serverClient()->call('history')['events'], 'type'))->toBe(['JOINED']);
 });
+
+it('resumes a session that named itself after a restart', function () {
+    startServer();
+    $desktop = serverClient(['client' => 'mcp', 'name' => '']);
+    $desktop->call('session.open', ['agent' => 'claude@matthijs']);
+    $desktop->call('watch', ['bus' => 'local']);
+
+    stopServers();
+    startServer();
+
+    $sessions = $desktop->call('session.list')['sessions'];
+    expect($sessions)->toHaveCount(1)
+        ->and($sessions[0])->toMatchArray(['agent' => 'claude@matthijs', 'watching' => ['local']])
+        ->and($desktop->call('inbox')['agent'])->toBe('claude@matthijs');
+});

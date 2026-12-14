@@ -23,7 +23,7 @@ class ServerClient
     /** @var array<string, mixed> */
     private array $hello = [];
 
-    /** @var array<string, array{watching: list<string>, default: bool}> */
+    /** @var array<string, array{watching: list<string>, default: bool, agent?: string}> */
     private array $sessions = [];
 
     /**
@@ -64,6 +64,20 @@ class ServerClient
         $this->remember($method, $params, $result);
 
         return $result;
+    }
+
+    /**
+     * The session the server uses when a request names none: the one from hello, or the first one opened.
+     */
+    public function defaultSession(): ?string
+    {
+        foreach ($this->sessions as $id => $session) {
+            if ($session['default']) {
+                return $id;
+            }
+        }
+
+        return null;
     }
 
     public function close(): void
@@ -163,7 +177,7 @@ class ServerClient
                 }
             }
         } elseif (isset($this->hello['session'])) {
-            $this->sessions[(string) $this->hello['session']] = ['watching' => [], 'default' => true];
+            $this->sessions[(string) $this->hello['session']] = ['watching' => [], 'default' => true, 'agent' => (string) $this->hello['agent']];
         }
     }
 
@@ -181,7 +195,8 @@ class ServerClient
         }
 
         if ($method === 'session.open') {
-            $this->sessions[$session] = ['watching' => [], 'default' => false];
+            $hasDefault = in_array(true, array_column($this->sessions, 'default'), true);
+            $this->sessions[$session] = ['watching' => [], 'default' => ! $hasDefault, 'agent' => (string) ($result['agent'] ?? '')];
         }
         if ($method === 'watch' && isset($this->sessions[$session])) {
             $this->sessions[$session]['watching'][] = (string) $result['bus'];

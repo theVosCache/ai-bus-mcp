@@ -165,8 +165,9 @@ the TUI does. The full definition is written in phase 2 as `docs/api/v1.md`, nex
 - **Agent id:** `<ai>@<user>`, for example `claude@matthijs`, `codex@matthijs`, `hermes@matthijs`. The user comes
   from the server's config (`AIBUS_PERSON`).
 - **Which AI:** the MCP process reads it from the client's name in the MCP handshake (`clientInfo`): Claude Code →
-  `claude`, Codex → `codex`, Hermes (`hermes-agent`) → `hermes`; an unknown client is refused until it is mapped in
-  the config.
+  `claude`, Codex → `codex`, Hermes (`hermes-agent`) → `hermes`. Any other client (the Claude desktop app's Code tab
+  sends an empty name) names itself: `bus_session` with `agent: claude@matthijs`; the person part then comes from
+  the AI, not from `AIBUS_PERSON`.
 - This is a label, not authentication: on one laptop every process runs as the same user and could claim any name,
   and on Slack anyone in the channel can write any signature. Rule 1 covers both.
 - **Session:** each MCP process is one session on the server. A session watches buses; it does not post `JOINED`

@@ -21,6 +21,8 @@ class Api
 {
     public const VERSION = 1;
 
+    private const NAME_YOURSELF = 'Tell aibus who you are first: call bus_session with agent set to your id, <ai>@<user> (for example claude@matthijs). It becomes this connection\'s session.';
+
     private const KINDS = ['mcp', 'wait', 'tui', 'gui', 'cli'];
 
     /** @var array<int, Connection> */
@@ -111,7 +113,7 @@ class Api
             'bus.add' => $this->manageBus($connection, fn () => $this->buses->add((string) ($params['name'] ?? ''))),
             'bus.remove' => $this->manageBus($connection, fn () => $this->buses->remove((string) ($params['name'] ?? ''))),
             'bus.default' => $this->manageBus($connection, fn () => $this->buses->setDefault((string) ($params['name'] ?? ''))),
-            'session.open' => $this->openSession($connection),
+            'session.open' => $this->openSession($connection, $params),
             'session.resume' => $this->resume($connection, (array) ($params['sessions'] ?? [])),
             'session.list' => ['sessions' => $this->sessionList()],
             'watch' => $this->watch($connection, $params),
@@ -172,15 +174,19 @@ class Api
         $answer = ['api' => self::VERSION, 'version' => (string) config('app.version'), 'person' => $person];
 
         if ($kind === 'mcp') {
+            // A client the MCP process recognised comes with its AI and gets a session at once. Any other client
+            // names itself first with session.open (agent: claude@matthijs).
             $ai = (string) ($params['ai'] ?? '');
-            $agent = AgentId::tryParse("{$ai}@{$person}");
-            if ($agent === null || $agent->isPerson()) {
-                throw BusException::invalid("'{$ai}' is not an AI name for an agent id.");
+            if ($ai !== '') {
+                $agent = AgentId::tryParse("{$ai}@{$person}");
+                if ($agent === null || $agent->isPerson()) {
+                    throw BusException::invalid("'{$ai}' is not an AI name for an agent id.");
+                }
+                $connection->agent = $agent;
+                $session = $this->newSession($connection, $agent);
+                $connection->defaultSession = $session->id;
+                $answer += ['agent' => (string) $agent, 'session' => $session->id];
             }
-            $connection->agent = $agent;
-            $session = $this->newSession($connection);
-            $connection->defaultSession = $session->id;
-            $answer += ['agent' => (string) $agent, 'session' => $session->id];
         } else {
             $connection->agent = new AgentId(AgentId::PERSON, $person);
             $answer += ['agent' => (string) $connection->agent];
@@ -236,11 +242,32 @@ class Api
     /**
      * @return array<string, mixed>
      */
-    private function openSession(Connection $connection): array
+    /**
+     * Opens a session. With `agent` the AI names itself (<ai>@<user>, a label like every agent id); without it the
+     * session is for the AI the connection said hello as. The first session of a connection becomes its default.
+     *
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    private function openSession(Connection $connection, array $params): array
     {
         $this->requireAi($connection);
 
-        return ['session' => $this->newSession($connection)->id];
+        $agent = $connection->agent;
+        if (isset($params['agent']) && $params['agent'] !== '') {
+            $agent = AgentId::tryParse((string) $params['agent']);
+            if ($agent === null || $agent->isPerson()) {
+                throw BusException::invalid("'{$params['agent']}' is not an agent id: lowercase <ai>@<user>, for example claude@matthijs.");
+            }
+        }
+        if ($agent === null) {
+            throw BusException::invalid(self::NAME_YOURSELF);
+        }
+
+        $session = $this->newSession($connection, $agent);
+        $connection->defaultSession ??= $session->id;
+
+        return ['session' => $session->id, 'agent' => (string) $agent];
     }
 
     /**
@@ -260,7 +287,11 @@ class Api
             if ($id === '' || isset($this->sessions[$id])) {
                 continue;
             }
-            $session = new Session($id, $connection->id, $connection->agent);
+            $agent = isset($entry['agent']) ? AgentId::tryParse((string) $entry['agent']) : $connection->agent;
+            if ($agent === null) {
+                continue;
+            }
+            $session = new Session($id, $connection->id, $agent);
             $this->sessions[$id] = $session;
             foreach ((array) ($entry['watching'] ?? []) as $bus) {
                 try {
@@ -269,7 +300,7 @@ class Api
                     // A bus that is gone, or watched by another session now: not resumed.
                 }
             }
-            $resumed[] = ['id' => $id, 'watching' => array_keys($session->watching)];
+            $resumed[] = ['id' => $id, 'agent' => (string) $agent, 'watching' => array_keys($session->watching)];
             if (($entry['default'] ?? false) === true) {
                 $fresh = $connection->defaultSession !== null ? ($this->sessions[$connection->defaultSession] ?? null) : null;
                 if ($fresh !== null && $fresh->id !== $id && $fresh->watching === []) {
@@ -505,6 +536,9 @@ class Api
     private function wait(array $params): array|Deferred
     {
         $id = (string) ($params['session'] ?? '');
+        if ($id === '') {
+            throw BusException::refused(self::NAME_YOURSELF);
+        }
         $session = $this->sessions[$id] ?? throw BusException::notFound("There is no session '{$id}' on the server. Watch a bus first (bus_watch); it gives the wait command with the session.");
         if ($session->watching === []) {
             throw BusException::refused("Session '{$id}' watches no bus. Watch a bus first (bus_watch).");
@@ -613,9 +647,9 @@ class Api
         }
     }
 
-    protected function newSession(Connection $connection): Session
+    protected function newSession(Connection $connection, AgentId $agent): Session
     {
-        $session = new Session('s-'.Str::lower(Str::random(10)), $connection->id, $connection->agent);
+        $session = new Session('s-'.Str::lower(Str::random(10)), $connection->id, $agent);
         $this->sessions[$session->id] = $session;
         $this->emit('session.opened', ['session' => $session->id, 'agent' => (string) $session->agent]);
 
@@ -655,7 +689,10 @@ class Api
     {
         $this->requireAi($connection);
         $id = isset($params['session']) && $params['session'] !== '' ? (string) $params['session'] : $connection->defaultSession;
-        $session = $id !== null ? ($this->sessions[$id] ?? null) : null;
+        if ($id === null) {
+            throw BusException::refused(self::NAME_YOURSELF);
+        }
+        $session = $this->sessions[$id] ?? null;
 
         if ($session === null || ($session->connection !== $connection->id && $connection->kind !== 'wait')) {
             throw BusException::notFound("There is no session '{$id}' on this connection.");
@@ -671,7 +708,9 @@ class Api
      */
     private function writer(Connection $connection, array $params): AgentId
     {
-        return $connection->isAi() ? $this->session($connection, $params)->agent : $connection->agent;
+        return $connection->isAi()
+            ? $this->session($connection, $params)->agent
+            : $connection->agent ?? throw BusException::invalid('Send hello first.');
     }
 
     /**

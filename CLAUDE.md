@@ -79,7 +79,8 @@ remote (5).
 - Tools live in `app/Mcp/Tools` (`make:mcp-tool`), one class each, snake_case `#[Name]`, a `#[Description]`, listed
   in `BusServer::$tools`. The bus tools extend `BusTool`: thin calls to the server through `App\Mcp\BusConnection`.
 - Which AI a process is comes from the MCP client's name in the handshake (`RecordingInitialize`, config
-  `aibus.clients`); an unknown client is refused.
+  `aibus.clients`). Any other client names itself: the bus tools answer "tell aibus who you are" until it calls
+  `bus_session` with `agent` (`claude@matthijs`), which becomes the connection's session.
 - **Every tool says what it does:** `#[IsReadOnly]` for reads, `#[IsReadOnly(false)]` for anything that changes
   something (also `#[IsDestructive]` where it applies). A test fails for a tool without the mark.
 - `laravel/mcp` validates with Laravel's validator, so `bootstrap/providers.php` registers the translation and

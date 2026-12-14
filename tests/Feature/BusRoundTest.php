@@ -68,8 +68,13 @@ it('waits with bus_wait and returns ids only', function () {
     expect($codex->tool('bus_wait', ['seconds' => 5]))->toBe(['agent' => 'codex@matthijs', 'new' => [['bus' => 'local', 'id' => $task['id']]]]);
 });
 
-it('refuses an unknown MCP client', function () {
-    expect(aiSession('some-editor')->tool('bus_inbox')['error'])->toContain("does not know the MCP client 'some-editor'");
+it('lets a client aibus does not know name itself with bus_session', function () {
+    $desktop = aiSession('');
+
+    expect($desktop->tool('bus_inbox')['error'])->toContain('Tell aibus who you are first')
+        ->and($desktop->tool('bus_session', ['agent' => 'claude@matthijs']))->toMatchArray(['agent' => 'claude@matthijs'])
+        ->and($desktop->tool('bus_watch', ['bus' => 'local'])['joined'])->toBeTrue()
+        ->and(serverClient()->call('history', ['limit' => 1])['events'][0]['text'])->toBe('🤖 JOINED - claude@matthijs');
 });
 
 it('posts LEFT when a session process is killed', function () {

@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace App\Mcp;
 
-use App\Bus\BusException;
 use App\Client\ServerClient;
 
 /**
  * The MCP process's one connection to the aibus server, opened on the first bus tool call. Which AI it is comes from the
- * MCP client's name (config aibus.clients); an unknown client is refused.
+ * MCP client's name (config aibus.clients); any other client names itself with bus_session (agent: claude@matthijs).
  */
 class BusConnection
 {
@@ -22,12 +21,15 @@ class BusConnection
         $this->clientName = $name;
     }
 
-    public function ai(): string
+    /**
+     * The AI of a client aibus knows by its name (config aibus.clients), or null: then the AI names itself with
+     * bus_session (agent: claude@matthijs).
+     */
+    public function ai(): ?string
     {
         $clients = (array) config('aibus.clients');
-        $name = $this->clientName ?? '';
 
-        return $clients[$name] ?? throw new BusException('refused', "aibus does not know the MCP client '{$name}', so it cannot tell which AI this is. Add it to config aibus.clients (for example '{$name}' => 'claude').");
+        return $clients[$this->clientName ?? ''] ?? null;
     }
 
     /**
@@ -36,9 +38,16 @@ class BusConnection
      */
     public function call(string $method, array $params = [], float $timeout = 15.0): array
     {
-        $this->client ??= new ServerClient(['client' => 'mcp', 'name' => $this->clientName ?? 'mcp', 'ai' => $this->ai()]);
+        $this->client ??= $this->newClient();
 
         return $this->client->call($method, array_filter($params, fn ($value) => $value !== null && $value !== ''), $timeout);
+    }
+
+    public function defaultSession(): ?string
+    {
+        $this->hello();
+
+        return $this->client?->defaultSession();
     }
 
     /**
@@ -46,8 +55,13 @@ class BusConnection
      */
     public function hello(): array
     {
-        $this->client ??= new ServerClient(['client' => 'mcp', 'name' => $this->clientName ?? 'mcp', 'ai' => $this->ai()]);
+        $this->client ??= $this->newClient();
 
         return $this->client->hello();
+    }
+
+    private function newClient(): ServerClient
+    {
+        return new ServerClient(array_filter(['client' => 'mcp', 'name' => $this->clientName ?? 'mcp', 'ai' => $this->ai()], fn ($value) => $value !== null));
     }
 }

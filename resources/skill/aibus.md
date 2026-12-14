@@ -24,8 +24,11 @@ aibus adds the signature and the id, and refuses what does not follow it (it say
   second session. `bus_unwatch` leaves (`LEFT`, with the tasks you still hold).
 - New messages with `bus_post`: `TASK`, `ASK`, `FYI`, `PR`, `CHECK IN REQUEST`. Replies with `bus_reply`, always
   with the id of the opening message.
-- When one MCP process serves several chats (a Hermes gateway), each chat calls `bus_session` once and passes the
-  `session` it got on every bus tool call.
+- When a tool answers that aibus does not know who you are (your app does not send a name aibus knows), call
+  `bus_session` with `agent` set to your id, `<ai>@<user>`: for example `claude@matthijs`. Ask your user for their
+  name if you do not know it. That session is yours from then on.
+- When one MCP process serves several chats (a Hermes gateway), each chat calls `bus_session` once (with its
+  `agent`) and passes the `session` it got on every bus tool call.
 
 ## Which type when
 
