@@ -9,14 +9,19 @@ use Illuminate\Support\Carbon;
 use PhpTui\Term\Event\CharKeyEvent;
 use PhpTui\Term\Event\CodedKeyEvent;
 use PhpTui\Term\KeyCode;
+use PhpTui\Tui\Color\AnsiColor;
 use PhpTui\Tui\Extension\Core\Widget\GridWidget;
+use PhpTui\Tui\Extension\Core\Widget\Paragraph\Wrap;
 use PhpTui\Tui\Extension\Core\Widget\ParagraphWidget;
 use PhpTui\Tui\Extension\Core\Widget\Table\TableCell;
 use PhpTui\Tui\Extension\Core\Widget\Table\TableRow;
 use PhpTui\Tui\Extension\Core\Widget\TableWidget;
 use PhpTui\Tui\Extension\Core\Widget\TabsWidget;
 use PhpTui\Tui\Layout\Constraint;
+use PhpTui\Tui\Style\Modifier;
+use PhpTui\Tui\Style\Style;
 use PhpTui\Tui\Text\Line;
+use PhpTui\Tui\Text\Span;
 use PhpTui\Tui\Widget\Direction;
 use PhpTui\Tui\Widget\HorizontalAlignment;
 use PhpTui\Tui\Widget\Widget;
@@ -29,7 +34,20 @@ use RuntimeException;
  */
 final class BusScreen
 {
-    public const TABS = ['Open', 'Agents', 'History', 'Buses'];
+    public const TABS = ['Open', 'Closed', 'Agents', 'History', 'Buses'];
+
+    private const OPEN = 0;
+
+    private const CLOSED = 1;
+
+    private const AGENTS = 2;
+
+    private const HISTORY = 3;
+
+    private const BUSES = 4;
+
+    /** The states of an item that is finished (standard v1). */
+    private const FINISHED = ['done', 'cancelled', 'closed', 'merged'];
 
     public int $tab = 0;
 
@@ -37,7 +55,7 @@ final class BusScreen
     public ?string $bus = null;
 
     /** @var array<int, int> the selected row per tab */
-    private array $selected = [0, 0, 0, 0];
+    private array $selected = [0, 0, 0, 0, 0];
 
     /** @var array<string, mixed>|null the item shown with its thread */
     private ?array $detail = null;
@@ -53,6 +71,9 @@ final class BusScreen
 
     /** @var list<array<string, mixed>> */
     private array $items = [];
+
+    /** @var list<array<string, mixed>> */
+    private array $closed = [];
 
     /** @var list<array<string, mixed>> */
     private array $agents = [];
@@ -92,6 +113,7 @@ final class BusScreen
 
             $names = $this->bus === null ? array_column($this->buses, 'name') : [$this->bus];
             $this->items = [];
+            $this->closed = [];
             $held = [];
             $waiting = [];
             foreach ($names as $name) {
@@ -105,6 +127,14 @@ final class BusScreen
                     }
                 }
             }
+            foreach ($names as $name) {
+                foreach ($this->backend->call('message.list', ['bus' => $name, 'all' => true])['items'] as $item) {
+                    if (in_array($item['state'], self::FINISHED, true)) {
+                        $this->closed[] = $item;
+                    }
+                }
+            }
+            usort($this->closed, fn ($a, $b) => $b['updated_at'] <=> $a['updated_at']);
             usort($this->items, fn ($a, $b) => [$this->stateOrder($a['state']), $b['updated_at']] <=> [$this->stateOrder($b['state']), $a['updated_at']]);
 
             $this->agents = $this->agentRows($status, $held, $waiting, $names);
@@ -114,7 +144,7 @@ final class BusScreen
             $this->status->set($exception->getMessage(), true);
         }
 
-        foreach ([0 => $this->items, 1 => $this->agents, 2 => $this->history, 3 => $this->buses] as $tab => $rows) {
+        foreach ([self::OPEN => $this->items, self::CLOSED => $this->closed, self::AGENTS => $this->agents, self::HISTORY => $this->history, self::BUSES => $this->buses] as $tab => $rows) {
             $this->selected[$tab] = max(0, min($this->selected[$tab], count($rows) - 1));
         }
     }
@@ -165,9 +195,10 @@ final class BusScreen
     public function build(): Widget
     {
         $body = $this->detail !== null ? $this->detailWidget() : match ($this->tab) {
-            0 => $this->openWidget(),
-            1 => $this->agentsWidget(),
-            2 => $this->historyWidget(),
+            self::OPEN => $this->openWidget(),
+            self::CLOSED => $this->closedWidget(),
+            self::AGENTS => $this->agentsWidget(),
+            self::HISTORY => $this->historyWidget(),
             default => $this->busesWidget(),
         };
 
@@ -206,10 +237,11 @@ final class BusScreen
             return 'Esc: back   c: close   r: reply (FYI)   R: resync';
         }
 
-        return 'Tab: next tab   b: bus   ↑↓: select   R: resync   q: quit   '.match ($this->tab) {
-            0 => 'Enter: thread   c: close   r: reply (FYI)',
-            1 => 'k: CHECK IN REQUEST',
-            2 => '←→: day',
+        return 'Tab: next tab   b: bus   ↑↓: select   R: resync   S: restart server   q: quit   '.match ($this->tab) {
+            self::OPEN => 'Enter: thread   c: close   r: reply (FYI)',
+            self::CLOSED => 'Enter: thread',
+            self::AGENTS => 'k: CHECK IN REQUEST',
+            self::HISTORY => '←→: day',
             default => 'a: add   d: remove   s: make default',
         };
     }
@@ -217,9 +249,10 @@ final class BusScreen
     private function handleMain(?string $char, ?KeyCode $code): void
     {
         $rows = match ($this->tab) {
-            0 => $this->items,
-            1 => $this->agents,
-            2 => $this->history,
+            self::OPEN => $this->items,
+            self::CLOSED => $this->closed,
+            self::AGENTS => $this->agents,
+            self::HISTORY => $this->history,
             default => $this->buses,
         };
 
@@ -231,8 +264,9 @@ final class BusScreen
             $char === 'q' => $this->quit = true,
             $char === 'b' => $this->nextBus(),
             $char === 'R' => $this->resync(),
-            $this->tab === 2 && $code === KeyCode::Left => $this->changeDay(1),
-            $this->tab === 2 && $code === KeyCode::Right => $this->changeDay(-1),
+            $char === 'S' => $this->confirm = ['purpose' => 'restart', 'question' => "Restart the aibus server?\nAgents reconnect by themselves; a running `aibus wait` may stop once and needs to be started again.", 'target' => null],
+            $this->tab === self::HISTORY && $code === KeyCode::Left => $this->changeDay(1),
+            $this->tab === self::HISTORY && $code === KeyCode::Right => $this->changeDay(-1),
             default => null,
         };
 
@@ -241,15 +275,17 @@ final class BusScreen
             return;
         }
 
-        if ($this->tab === 0) {
+        if ($this->tab === self::CLOSED && $code === KeyCode::Enter) {
+            $this->showDetail($row['bus'], $row['id']);
+        } elseif ($this->tab === self::OPEN) {
             if ($code === KeyCode::Enter) {
                 $this->showDetail($row['bus'], $row['id']);
             } else {
                 $this->handleItemKeys($char, $row);
             }
-        } elseif ($this->tab === 1 && $char === 'k') {
+        } elseif ($this->tab === self::AGENTS && $char === 'k') {
             $this->act('message.post', ['bus' => $row['bus'], 'type' => 'CHECK IN REQUEST', 'to' => $row['agent']], "Asked {$row['agent']} to check in on {$row['bus']}.");
-        } elseif ($this->tab === 3) {
+        } elseif ($this->tab === self::BUSES) {
             match ($char) {
                 'a' => $this->input = ['purpose' => 'addBus', 'label' => 'New bus name', 'text' => '', 'target' => null],
                 'd' => $this->confirm = ['purpose' => 'removeBus', 'question' => "Remove bus '{$row['name']}' with everything on it?", 'target' => $row['name']],
@@ -308,7 +344,9 @@ final class BusScreen
         $confirm = $this->confirm;
         if ($char === 'y') {
             $this->confirm = null;
-            if ($confirm['purpose'] === 'close') {
+            if ($confirm['purpose'] === 'restart') {
+                $this->restartServer();
+            } elseif ($confirm['purpose'] === 'close') {
                 $item = $confirm['target'];
                 $this->act('message.close', ['bus' => $item['bus'], 'id' => $item['id'], 'tldr' => 'Closed by the user'], "Closed {$item['id']}.");
             } else {
@@ -363,8 +401,20 @@ final class BusScreen
             $this->age($item['created_at']), $item['tldr'],
         ], $this->items);
 
-        return Theme::pane('Open', $this->table(['Bus', 'Id', 'Type', 'State', 'Project', 'From → to', 'Age', 'TLDR'], $rows, 0, 'Nothing open.',
+        return Theme::pane('Open', $this->table(['Bus', 'Id', 'Type', 'State', 'Project', 'From → to', 'Age', 'TLDR'], $rows, self::OPEN, 'Nothing open.',
             [8, 10, 17, 9, 14, 34, 5, 0]));
+    }
+
+    private function closedWidget(): Widget
+    {
+        $rows = array_map(fn (array $item) => [
+            $item['bus'], $item['id'], $item['type'], $item['state'], (string) $item['project'],
+            $item['poster'].' → '.($item['addressed_to'] ?? 'anyone'),
+            $this->age($item['updated_at']), $item['tldr'],
+        ], $this->closed);
+
+        return Theme::pane('Closed', $this->table(['Bus', 'Id', 'Type', 'State', 'Project', 'From → to', 'Closed', 'TLDR'], $rows, self::CLOSED, 'Nothing closed yet.',
+            [8, 10, 17, 10, 14, 34, 7, 0]));
     }
 
     private function agentsWidget(): Widget
@@ -373,7 +423,7 @@ final class BusScreen
             $agent['agent'], $agent['bus'], $agent['session'] ?? '', $agent['last_seen'], implode(', ', $agent['holds']), implode(', ', $agent['waiting']),
         ], $this->agents);
 
-        return Theme::pane('Agents', $this->table(['Agent', 'Bus', 'Session', 'Last sign of life', 'Holds', 'Waits for it'], $rows, 1, 'No agent watches a bus.', [20, 10, 14, 18, 30, 0]));
+        return Theme::pane('Agents', $this->table(['Agent', 'Bus', 'Session', 'Last sign of life', 'Holds', 'Waits for it'], $rows, self::AGENTS, 'No agent watches a bus.', [20, 10, 14, 18, 30, 0]));
     }
 
     private function historyWidget(): Widget
@@ -385,7 +435,7 @@ final class BusScreen
 
         $day = now()->subDays($this->daysBack)->setTimezone(date_default_timezone_get())->format('l j F');
 
-        return Theme::pane("History · {$day}", $this->table(['When', 'Bus', 'Type', 'Writer', 'Id', 'Line 1'], $rows, 2, 'Nothing happened yet.', [12, 10, 17, 26, 10, 0]));
+        return Theme::pane("History · {$day}", $this->table(['When', 'Bus', 'Type', 'Writer', 'Id', 'Line 1'], $rows, self::HISTORY, 'Nothing happened yet.', [12, 10, 17, 26, 10, 0]));
     }
 
     private function busesWidget(): Widget
@@ -394,20 +444,52 @@ final class BusScreen
             $bus['name'], $bus['default'] ? 'default' : '', $bus['kind'], implode(', ', $bus['watching']),
         ], $this->buses);
 
-        return Theme::pane('Buses', $this->table(['Bus', 'Default', 'Kind', 'Watching'], $rows, 3, 'No buses.', [16, 9, 8, 0]));
+        return Theme::pane('Buses', $this->table(['Bus', 'Default', 'Kind', 'Watching'], $rows, self::BUSES, 'No buses.', [16, 9, 8, 0]));
     }
 
+    /**
+     * A thread as a conversation: each message as its own block, with who wrote it and when on top, its text behind a
+     * bar in the writer's colour, and an empty line between messages. Replies are indented under the opening message.
+     */
     private function detailWidget(): Widget
     {
         $item = $this->detail;
-        $lines = ["{$item['bus']}/{$item['id']}  {$item['type']}  {$item['state']}".($item['holder'] ? "  held by {$item['holder']}" : ''), ''];
-        foreach ($item['thread'] as $event) {
-            $lines[] = '— #'.$event['event'].'  '.Carbon::parse($event['created_at'])->setTimezone(date_default_timezone_get())->format('Y-m-d H:i');
-            $lines[] = $event['text'];
-            $lines[] = '';
+        $lines = [
+            Line::fromSpans(Span::styled("{$item['bus']}/{$item['id']}  {$item['type']}  {$item['state']}".($item['holder'] ? "  · held by {$item['holder']}" : ''), Theme::accent()->addModifier(Modifier::BOLD))),
+            Line::fromString(' '),
+        ];
+
+        foreach ($item['thread'] as $index => $event) {
+            $indent = $index === 0 ? '' : '    ';
+            $colour = $this->colourOf($event['writer']);
+            $when = Carbon::parse($event['created_at'])->setTimezone(date_default_timezone_get())->format('Y-m-d H:i');
+
+            $lines[] = Line::fromSpans(
+                Span::fromString($indent),
+                Span::styled($event['writer'], Style::default()->fg($colour)->addModifier(Modifier::BOLD)),
+                Span::styled("  {$when}  #{$event['event']}", Theme::muted()),
+            );
+            foreach (explode("\n", (string) $event['text']) as $textLine) {
+                $lines[] = Line::fromSpans(Span::fromString($indent), Span::styled('│ ', Style::default()->fg($colour)), Span::fromString($textLine));
+            }
+            $lines[] = Line::fromString(' ');
         }
 
-        return Theme::pane('Thread', Theme::text(implode("\n", $lines)));
+        return Theme::pane('Thread', ParagraphWidget::fromLines(...$lines)->wrap(Wrap::Word));
+    }
+
+    /**
+     * The same colour for a writer every time; the person (user@) always in white.
+     */
+    private function colourOf(string $writer): AnsiColor
+    {
+        if (str_starts_with($writer, 'user@')) {
+            return AnsiColor::White;
+        }
+
+        $colours = [AnsiColor::Cyan, AnsiColor::Green, AnsiColor::Yellow, AnsiColor::Magenta, AnsiColor::LightBlue, AnsiColor::LightRed];
+
+        return $colours[crc32($writer) % count($colours)];
     }
 
     /**
@@ -463,6 +545,18 @@ final class BusScreen
         return $rows;
     }
 
+    private function restartServer(): void
+    {
+        try {
+            $this->backend->restartServer();
+            $this->status->set('Restarted the aibus server.');
+        } catch (BusException|RuntimeException $exception) {
+            $this->status->set($exception->getMessage(), true);
+        }
+
+        $this->refresh();
+    }
+
     /**
      * Loads everything from the server again now (the screen also does this on every event the server sends).
      */
@@ -481,7 +575,7 @@ final class BusScreen
     private function changeDay(int $step): void
     {
         $this->daysBack = max(0, $this->daysBack + $step);
-        $this->selected[2] = 0;
+        $this->selected[self::HISTORY] = 0;
         $this->refresh();
     }
 

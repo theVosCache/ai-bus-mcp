@@ -88,7 +88,7 @@ it('replies with an FYI as the user', function () {
 it('shows the agents and what they hold, and sends a CHECK IN REQUEST', function () {
     $this->api->handle($this->codex, 'message.reply', ['id' => $this->task['id'], 'type' => 'CLAIM', 'tldr' => 'Mine']);
     $this->screen->tick();
-    ($this->press)(KeyCode::Tab);
+    ($this->press)(KeyCode::Tab, KeyCode::Tab);
 
     expect(($this->text)())->toContain('codex@matthijs')->toContain("local/{$this->task['id']}");
 
@@ -100,7 +100,7 @@ it('shows the agents and what they hold, and sends a CHECK IN REQUEST', function
 });
 
 it('shows the history one day at a time', function () {
-    ($this->press)(KeyCode::Tab, KeyCode::Tab);
+    ($this->press)(KeyCode::Tab, KeyCode::Tab, KeyCode::Tab);
 
     expect(($this->text)())->toContain('History')->toContain('JOINED')->toContain('🤖 TASK - webshop-api');
 
@@ -120,7 +120,7 @@ it('shows two sessions of one AI on different buses, and what waits for an agent
     $other = ($this->ai)('codex');
     $this->api->handle($other, 'watch', ['bus' => 'second']);
     $this->screen->tick();
-    ($this->press)(KeyCode::Tab);
+    ($this->press)(KeyCode::Tab, KeyCode::Tab);
 
     $text = ($this->text)();
     expect(substr_count($text, 'codex@matthijs'))->toBeGreaterThanOrEqual(2)
@@ -198,6 +198,8 @@ it('keeps the last good sync time when the server cannot be reached', function (
             throw new RuntimeException('The aibus server is not running.');
         }
 
+        public function restartServer(): void {}
+
         public function events(): array
         {
             return [];
@@ -210,4 +212,59 @@ it('keeps the last good sync time when the server cannot be reached', function (
 
 it('names the resync key in the hint', function () {
     expect($this->screen->hint())->toContain('R: resync');
+});
+
+it('shows a thread as separate messages: who and when on top, an empty line between', function () {
+    $this->api->handle($this->codex, 'message.reply', ['id' => $this->task['id'], 'type' => 'CLAIM', 'tldr' => 'Picking this up']);
+    $this->screen->tick();
+    ($this->press)(KeyCode::Enter);
+
+    $lines = array_map('rtrim', explode("\n", ($this->text)()));
+    $first = collect($lines)->search(fn (string $line) => str_contains($line, 'claude@matthijs') && str_contains($line, '#'));
+    $second = collect($lines)->search(fn (string $line) => str_contains($line, 'codex@matthijs') && str_contains($line, '#'));
+    $signature = collect($lines)->search(fn (string $line) => str_contains($line, "│ SIGNED BY: Matthijs's Claude"));
+
+    expect($first)->toBeInt()
+        ->and($second)->toBeGreaterThan($signature)
+        ->and(trim($lines[$second - 1], ' │╭╮╰╯─'))->toBe('')
+        ->and($lines[$first + 1])->toContain('│ 🤖 TASK - webshop-api');
+});
+
+it('restarts the server on S after y', function () {
+    $backend = new ApiBackend($this->api, 950);
+    $screen = new BusScreen($backend);
+
+    $screen->handle(CharKeyEvent::new('S'));
+    expect(renderWidget($screen->build()))->toContain('Restart the aibus server?');
+
+    $screen->handle(CharKeyEvent::new('n'));
+    expect($backend->restarts)->toBe(0);
+
+    $screen->handle(CharKeyEvent::new('S'));
+    $screen->handle(CharKeyEvent::new('y'));
+
+    expect($backend->restarts)->toBe(1)
+        ->and(renderWidget($screen->build()))->toContain('Restarted the aibus server.')
+        ->and($screen->hint())->toContain('S: restart server');
+});
+
+it('shows the closed items on the Closed tab, next to Open, and their threads', function () {
+    $this->api->handle($this->claude, 'message.reply', ['id' => $this->task['id'], 'type' => 'CLOSED', 'tldr' => 'Not needed anymore']);
+    $this->screen->tick();
+
+    expect(($this->text)())->not->toContain('Add a health check');
+
+    ($this->press)(KeyCode::Tab);
+    $text = ($this->text)();
+    expect($text)->toContain('Closed')
+        ->toContain($this->task['id'])
+        ->toContain('cancelled')
+        ->toContain('Add a health check');
+
+    ($this->press)(KeyCode::Enter);
+    expect(($this->text)())->toContain('│ 🤖 CLOSED - webshop-api - Not needed anymore');
+});
+
+it('has the tabs in the order Open, Closed, Agents, History, Buses', function () {
+    expect(BusScreen::TABS)->toBe(['Open', 'Closed', 'Agents', 'History', 'Buses']);
 });

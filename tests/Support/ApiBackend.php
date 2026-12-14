@@ -18,6 +18,9 @@ final class ApiBackend implements Backend
     /** @var list<array<string, mixed>> */
     private array $queue = [];
 
+    /** How often the screen asked to restart the server. */
+    public int $restarts = 0;
+
     public function __construct(private readonly Api $api, int $id = 900)
     {
         $this->connection = new Connection($id, function (array $payload) {
@@ -33,6 +36,11 @@ final class ApiBackend implements Backend
         $result = $this->api->handle($this->connection, $method, $params);
 
         return is_array($result) ? $result : [];
+    }
+
+    public function restartServer(): void
+    {
+        $this->restarts++;
     }
 
     public function events(): array

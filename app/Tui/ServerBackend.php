@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tui;
 
+use App\Bus\BusException;
 use App\Client\ServerClient;
 use App\Server\Server;
+use App\Support\Launchd;
+use RuntimeException;
 
 /**
  * The TUI's link to the aibus server: a ServerClient for requests and a second, non-blocking connection that subscribed
@@ -30,6 +33,45 @@ final class ServerBackend implements Backend
     public function call(string $method, array $params = []): array
     {
         return $this->client->call($method, $params);
+    }
+
+    public function restartServer(): void
+    {
+        try {
+            $this->client->call('server.stop', [], 5);
+        } catch (BusException|RuntimeException) {
+            // Not running, or already going away: start it below.
+        }
+        $this->client->close();
+        if (is_resource($this->events)) {
+            fclose($this->events);
+        }
+        $this->events = null;
+
+        $socket = Server::socketPath();
+        $until = microtime(true) + 5;
+        while (file_exists($socket) && microtime(true) < $until) {
+            usleep(50_000);
+        }
+
+        if (! is_file(Launchd::plistPath())) {
+            ServerClient::startServer();
+        }
+
+        $until = microtime(true) + 10;
+        while (microtime(true) < $until) {
+            $stream = @stream_socket_client('unix://'.$socket, $errno, $error, 1);
+            if (is_resource($stream)) {
+                fclose($stream);
+                $this->client->hello();
+                $this->subscribe();
+
+                return;
+            }
+            usleep(100_000);
+        }
+
+        throw new RuntimeException('The aibus server did not start again. Start it with `aibus serve:start`.');
     }
 
     public function events(): array

@@ -217,6 +217,7 @@ class ServerClient
             ? escapeshellarg($script).' serve:start'
             : escapeshellarg(PHP_BINARY).' '.escapeshellarg($script).' serve:start';
 
-        exec('nohup '.$command.' > /dev/null 2>&1 &');
+        // The server must use the same home folder as this client, also when that was set in config only.
+        exec('AIBUS_HOME='.escapeshellarg((string) config('aibus.home')).' nohup '.$command.' > /dev/null 2>&1 &');
     }
 }

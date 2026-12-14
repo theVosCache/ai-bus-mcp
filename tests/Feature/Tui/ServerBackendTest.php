@@ -36,3 +36,25 @@ it('keeps working when the server restarts', function () {
     expect(array_column($events, 'event'))->toBe(['reconnected'])
         ->and($backend->call('bus.list')['buses'][0]['name'])->toBe('local');
 });
+
+it('restarts the server and keeps reading its events', function () {
+    useTemporaryHome();
+    startServer();
+    $backend = new ServerBackend;
+    $before = $backend->call('status')['pid'];
+
+    $backend->restartServer();
+
+    expect($backend->call('status')['pid'])->not->toBe($before);
+
+    serverClient()->call('message.post', ['type' => 'FYI', 'tldr' => 'After the restart']);
+    $events = [];
+    $until = microtime(true) + 3;
+    while (! in_array('message.posted', array_column($events, 'event'), true) && microtime(true) < $until) {
+        usleep(20_000);
+        $events = [...$events, ...$backend->events()];
+    }
+    expect(array_column($events, 'event'))->toContain('message.posted');
+
+    serverClient()->call('server.stop');
+});

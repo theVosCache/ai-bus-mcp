@@ -16,6 +16,13 @@ interface Backend
     public function call(string $method, array $params = []): array;
 
     /**
+     * Stops the server and starts it again (launchd starts it by itself when the service is installed).
+     *
+     * @throws \RuntimeException when it does not come back
+     */
+    public function restartServer(): void;
+
+    /**
      * The events pushed since the last call; never blocks.
      *
      * @return list<array<string, mixed>>
