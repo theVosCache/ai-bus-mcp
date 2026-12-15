@@ -536,22 +536,33 @@ class Api
 
     /**
      * Adds a bus. With `remote` (a driver) and its `settings` the bus lives on that remote: the remote is asked first
-     * whose credentials these are, and that handle is the <user> every writer on the bus must have.
+     * whose credentials these are, and that handle is the <user> every writer on the bus must have. An agent may add
+     * a bus too, but never gives a secret setting: its remote bus waits for the user to give those (`waiting`).
      *
      * @param  array<string, mixed>  $params
      * @return array<string, mixed>|Deferred
      */
     private function addBus(Connection $connection, array $params): array|Deferred
     {
+        $this->refuseWait($connection);
         $name = (string) ($params['name'] ?? '');
         $driver = isset($params['remote']) && $params['remote'] !== '' ? (string) $params['remote'] : null;
         if ($driver === null) {
-            return $this->manageBus($connection, fn () => $this->buses->add($name));
+            return $this->manageBus(null, fn () => $this->buses->add($name));
         }
 
-        $this->requireUser($connection, 'Buses are managed by the user (aibus bus:* or the TUI), not by an agent.');
         $this->buses->checkNew($name);
-        $settings = $this->drivers->check($driver, (array) ($params['settings'] ?? []), $name);
+        if ($connection->isAi()) {
+            $settings = $this->agentSettings($driver, [], (array) ($params['settings'] ?? []), $name);
+            if ($this->drivers->missingSecrets($driver, $settings) !== []) {
+                $remote = new BusRemote($name, $driver, $settings, '');
+                $this->manageBus(null, fn () => $this->buses->add($name, $remote));
+
+                return ['buses' => $this->busList(), 'remote' => $this->shownRemote($remote), ...$this->waitingAnswer($remote)];
+            }
+        } else {
+            $settings = $this->drivers->check($driver, (array) ($params['settings'] ?? []), $name);
+        }
 
         $added = $this->remoteSync->identify($driver, $settings, $name)->then(function (RemoteIdentity $identity) use ($name, $driver, $settings) {
             $remote = $this->withHandle(new BusRemote($name, $driver, $settings, ''), $identity);
@@ -575,6 +586,11 @@ class Api
     {
         $this->requireUser($connection, 'Only the user looks at a bus\'s remote settings (aibus bus:remote).');
         $remote = $this->remoteOf($this->busOf($params));
+        if ($remote->waiting()) {
+            $waiting = $this->waitingAnswer($remote);
+
+            return [...$this->shownRemote($remote), 'name' => '', 'handle' => '', 'warnings' => [$waiting['note']], ...$waiting];
+        }
 
         $checked = $this->remoteSync->identify($remote->driver, $remote->settings, $remote->bus)
             ->then(fn (RemoteIdentity $identity) => [...$this->shownRemote($remote), ...$this->identity($identity, $remote)]);
@@ -591,7 +607,7 @@ class Api
      */
     private function setBusRemote(Connection $connection, array $params): array|Deferred
     {
-        $this->requireUser($connection, 'Buses are managed by the user (aibus bus:* or the TUI), not by an agent.');
+        $this->refuseWait($connection);
         $bus = $this->busOf($params);
         $remote = $this->buses->remoteOf($bus);
         if ($remote === null) {
@@ -609,7 +625,18 @@ class Api
             throw BusException::refused("Bus '{$bus}' is on {$remote->driver}. Remove its remote first to use another driver.");
         }
         $isNew = $remote->handle === '';
-        $settings = $this->drivers->check($remote->driver, [...$remote->settings, ...(array) ($params['settings'] ?? [])], $remote->bus);
+        if ($connection->isAi()) {
+            $settings = $this->agentSettings($remote->driver, $remote->settings, (array) ($params['settings'] ?? []), $remote->bus);
+            if ($this->drivers->missingSecrets($remote->driver, $settings) !== []) {
+                $waiting = new BusRemote($remote->bus, $remote->driver, $settings, '');
+                $this->buses->setRemote($remote->bus, $waiting);
+                $this->emit('bus.changed', ['buses' => $this->busList()]);
+
+                return [...$this->shownRemote($waiting), ...$this->waitingAnswer($waiting)];
+            }
+        } else {
+            $settings = $this->drivers->check($remote->driver, [...$remote->settings, ...(array) ($params['settings'] ?? [])], $remote->bus);
+        }
 
         $changed = $this->remoteSync->identify($remote->driver, $settings, $remote->bus)->then(function (RemoteIdentity $identity) use ($remote, $settings, $isNew) {
             $updated = $this->withHandle(new BusRemote($remote->bus, $remote->driver, $settings, ''), $identity);
@@ -639,6 +666,47 @@ class Api
         $remote = $this->remoteOf($this->busOf($params));
 
         return $this->manageBus($connection, fn () => $this->buses->setRemote($remote->bus, null));
+    }
+
+    /**
+     * The settings an agent gives for a bus's remote, on top of the stored ones: never a secret (a token goes from
+     * the user to aibus only), and checked without the secrets the user still has to give.
+     *
+     * @param  array<string, string>  $stored
+     * @param  array<string, mixed>  $given
+     * @return array<string, string>
+     */
+    private function agentSettings(string $driver, array $stored, array $given, string $bus): array
+    {
+        $secrets = array_values(array_intersect(array_keys($given), $this->drivers->secretKeys($driver)));
+        if ($secrets !== []) {
+            throw BusException::refused('A secret setting ('.implode(', ', $secrets).') never goes through an agent. Leave it out: aibus answers with the command for your user to set it, asked without showing it.');
+        }
+
+        return $this->drivers->check($driver, [...$stored, ...$given], $bus, secretsLater: true);
+    }
+
+    /**
+     * What an agent tells its user about a remote bus that waits for its credentials.
+     *
+     * @return array{waiting: true, command: string, note: string}
+     */
+    private function waitingAnswer(BusRemote $remote): array
+    {
+        $command = $this->drivers->credentialsCommand($remote);
+
+        return [
+            'waiting' => true,
+            'command' => $command,
+            'note' => "Bus '{$remote->bus}' is set up for {$remote->driver} but waits for its credentials, which never go through an agent. Ask your user to run: {$command} (it asks them without showing them), or to paste a connect line holding the token: pbpaste | aibus bus:remote {$remote->bus} --connect=-. Nothing is synced or posted on this bus until then.",
+        ];
+    }
+
+    private function refuseWait(Connection $connection): void
+    {
+        if ($connection->kind === 'wait') {
+            throw BusException::refused('Buses are not managed from aibus wait.');
+        }
     }
 
     private function remoteOf(string $bus): BusRemote

@@ -199,7 +199,9 @@ final class BusView
                 $value = $this->remote['settings'][$field['key']] ?? null;
                 $lines[] = $this->row('  '.($field['label'] ?? $field['key']), $value ?? '–', $value === null ? Theme::muted() : null);
             }
-            $lines[] = $this->row('Known as', "{$this->remote['name']} ({$this->remote['handle']}): writers on this bus are <ai>@{$this->remote['handle']}");
+            if (($this->remote['handle'] ?? '') !== '') {
+                $lines[] = $this->row('Known as', "{$this->remote['name']} ({$this->remote['handle']}): writers on this bus are <ai>@{$this->remote['handle']}");
+            }
             foreach ($this->remote['warnings'] ?? [] as $warning) {
                 $lines[] = Line::fromSpans(Span::styled('! '.$warning, Theme::danger()));
             }

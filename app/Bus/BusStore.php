@@ -128,7 +128,9 @@ final class BusStore
             $problems = [...$problems, ...$this->checks->check($message, $this->buses->kind($bus), $thread, $depth)];
 
             $handle = $this->remoteHandle($bus);
-            if ($handle !== null && $writer->user !== $handle) {
+            if ($handle === '') {
+                $problems[] = "Bus '{$bus}' is set up for its remote but waits for its credentials (aibus bus:remote {$bus}). Ask your user to set them; nothing is posted there until then.";
+            } elseif ($handle !== null && $writer->user !== $handle) {
                 $problems[] = "Bus '{$bus}' is on a remote where you post as {$handle}: your id must end in @{$handle}, not @{$writer->user}.".($writer->isPerson() ? ' Set AIBUS_PERSON to '.$handle.'.' : " Call bus_session with agent set to {$writer->ai}@{$handle}.");
             }
 

@@ -4,11 +4,13 @@ namespace App\Mcp\Servers;
 
 use App\Mcp\Methods\RecordingInitialize;
 use App\Mcp\Tools\AibusInfo;
+use App\Mcp\Tools\BusAdd;
 use App\Mcp\Tools\BusBuses;
 use App\Mcp\Tools\BusGet;
 use App\Mcp\Tools\BusInbox;
 use App\Mcp\Tools\BusList;
 use App\Mcp\Tools\BusPost;
+use App\Mcp\Tools\BusRemote;
 use App\Mcp\Tools\BusReply;
 use App\Mcp\Tools\BusSeen;
 use App\Mcp\Tools\BusSession;
@@ -51,6 +53,8 @@ class BusServer extends Server
     protected array $tools = [
         AibusInfo::class,
         BusBuses::class,
+        BusAdd::class,
+        BusRemote::class,
         BusInbox::class,
         BusSeen::class,
         BusList::class,

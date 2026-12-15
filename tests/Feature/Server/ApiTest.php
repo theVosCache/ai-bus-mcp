@@ -111,10 +111,11 @@ it('posts LEFT with the claims for every session when a connection closes', func
         ->and($this->api->sessions())->toHaveCount(1);
 });
 
-it('does not let an agent manage buses or post JOINED itself', function () {
+it('lets an agent add a bus, but not remove one or post JOINED itself', function () {
     $claude = ($this->connect)('mcp', 'claude');
 
-    expect(fn () => ($this->call)($claude, 'bus.add', ['name' => 'mine']))->toThrow(BusException::class, 'managed by the user')
+    expect(array_column(($this->call)($claude, 'bus.add', ['name' => 'mine'])['buses'], 'name'))->toContain('mine')
+        ->and(fn () => ($this->call)($claude, 'bus.remove', ['name' => 'mine']))->toThrow(BusException::class, 'managed by the user')
         ->and(fn () => ($this->call)($claude, 'message.post', ['type' => 'JOINED']))->toThrow(BusException::class, 'posts JOINED itself');
 });
 

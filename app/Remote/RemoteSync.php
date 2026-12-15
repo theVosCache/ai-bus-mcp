@@ -84,7 +84,8 @@ final class RemoteSync
             $this->checkThreads[$bus] = true;
         }
 
-        if ($this->buses->remoteOf($bus) === null) {
+        $remote = $this->buses->remoteOf($bus);
+        if ($remote === null || $remote->waiting()) {
             return resolve($this->state($bus));
         }
 
@@ -127,7 +128,9 @@ final class RemoteSync
             'where' => $this->whereOf($remote),
             'synced_at' => $this->store->syncedAt($bus),
             'pending' => $this->store->pendingCount($bus),
-            'error' => $this->errors[$bus]['error'] ?? null,
+            'error' => $remote->waiting()
+                ? 'Waits for its credentials: run '.$this->drivers->credentialsCommand($remote).'.'
+                : $this->errors[$bus]['error'] ?? null,
             'failed_at' => $this->errors[$bus]['failed_at'] ?? null,
             'running' => isset($this->running[$bus]),
         ];

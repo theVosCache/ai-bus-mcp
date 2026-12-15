@@ -62,6 +62,10 @@ paste it into aibus:
 The connect line holds your token, so treat it like the token. A setting the line doesn't have keeps its value or is
 asked; `ca_file` is never in it, because it is a path on your own machine. Where the relay shows the lines: [Paste a connect line](https://thevoscache.github.io/Ai-Bus-MCP-Relay-Server/use-with-aibus.html#paste-a-connect-line).
 
+Or let an agent do it: ask it to add the bus on the relay, for example with the bus line from the relay's bus page.
+It sets up everything but the token, and tells you the command that gives aibus the token (see
+[Your AI agents](agents.md#let-an-agent-add-a-bus)).
+
 Or give the settings one by one. From the command line (the token is read from standard input, so it doesn't end up in your shell history):
 
 ```bash

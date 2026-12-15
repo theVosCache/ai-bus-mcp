@@ -233,12 +233,50 @@ it('changes a setting of a bus\'s remote after checking it', function () {
         ->and(app(BusRegistry::class)->remoteOf('team')->settings['token'])->toBe('new-token-4321');
 });
 
-it('leaves remote settings to the user and checks them against the driver', function () {
-    expect(fn () => ($this->call)($this->claude, 'bus.add', ['name' => 'x', 'remote' => 'relay', 'settings' => ['url' => 'https://x.example.com', 'token' => 't']]))->toThrow(BusException::class, 'managed by the user')
+it('never takes a secret from an agent, and checks remote settings against the driver', function () {
+    expect(fn () => ($this->call)($this->claude, 'bus.add', ['name' => 'x', 'remote' => 'relay', 'settings' => ['url' => 'https://x.example.com', 'token' => 't']]))->toThrow(BusException::class, 'never goes through an agent')
+        ->and(fn () => ($this->call)($this->claude, 'bus.remote.set', ['bus' => 'team', 'settings' => ['token' => 't']]))->toThrow(BusException::class, 'never goes through an agent')
+        ->and(fn () => ($this->call)($this->claude, 'bus.add', ['name' => 'x', 'remote' => 'relay', 'settings' => ['bus' => 'x']]))->toThrow(BusException::class, "needs 'url'")
         ->and(fn () => ($this->call)($this->claude, 'bus.remote', ['bus' => 'team']))->toThrow(BusException::class, 'Only the user')
         ->and(fn () => ($this->call)($this->user, 'bus.add', ['name' => 'x', 'remote' => 'nope']))->toThrow(BusException::class, "'nope' is not a remote driver")
         ->and(fn () => ($this->call)($this->user, 'bus.add', ['name' => 'x', 'remote' => 'relay', 'settings' => ['url' => 'https://x.example.com']]))->toThrow(BusException::class, "needs 'token'")
         ->and(fn () => ($this->call)($this->user, 'bus.add', ['name' => 'x', 'remote' => 'relay', 'settings' => ['url' => 'ftp://x', 'token' => 't', 'colour' => 'red']]))->toThrow(BusException::class, "'colour' is not a setting");
+});
+
+it('lets an agent set up a remote bus that waits for the user to give the token', function () {
+    $added = ($this->call)($this->claude, 'bus.add', ['name' => 'ops', 'remote' => 'relay', 'settings' => ['url' => 'https://relay.example.com']]);
+
+    expect($added['waiting'])->toBeTrue()
+        ->and($added['command'])->toBe('aibus bus:remote ops --change=token')
+        ->and($added['note'])->toContain('pbpaste | aibus bus:remote ops --connect=-')
+        ->and(app(BusRegistry::class)->remoteOf('ops')->waiting())->toBeTrue()
+        ->and(app(BusRegistry::class)->remoteOf('ops')->settings)->toBe(['url' => 'https://relay.example.com']);
+
+    // Nothing is synced or posted while it waits, and its state says why.
+    $state = collect(($this->call)($this->user, 'bus.list')['buses'])->firstWhere('name', 'ops')['sync'];
+    expect($state['error'])->toContain('aibus bus:remote ops --change=token')
+        ->and(fn () => ($this->call)($this->claude, 'message.post', ['bus' => 'ops', 'type' => 'FYI', 'project' => 'x', 'tldr' => 'Hello', 'body' => 'Hi.']))->toThrow(BusException::class, 'waits for its credentials')
+        ->and(($this->call)($this->user, 'bus.remote', ['bus' => 'ops'])['warnings'][0])->toContain('waits for its credentials');
+
+    // The agent changes a setting; it still waits.
+    $changed = ($this->call)($this->claude, 'bus.remote.set', ['bus' => 'ops', 'settings' => ['bus' => 'ops']]);
+    expect($changed['waiting'])->toBeTrue()->and(app(BusRegistry::class)->remoteOf('ops')->settings)->toBe(['url' => 'https://relay.example.com', 'bus' => 'ops']);
+
+    // The user gives the token: the remote is asked, and the bus syncs.
+    $set = ($this->call)($this->user, 'bus.remote.set', ['bus' => 'ops', 'settings' => ['token' => TOKEN]]);
+    expect($set['handle'])->toBe('matthijs')
+        ->and(app(BusRegistry::class)->remoteOf('ops')->waiting())->toBeFalse()
+        ->and(app(BusRegistry::class)->remoteOf('ops')->settings['token'])->toBe(TOKEN);
+});
+
+it('lets an agent change a working remote with the stored token, and put a local bus on a remote', function () {
+    $changed = ($this->call)($this->claude, 'bus.remote.set', ['bus' => 'team', 'settings' => ['bus' => 'team']]);
+    expect($changed)->not->toHaveKey('waiting')->and($changed['handle'])->toBe('matthijs')
+        ->and(app(BusRegistry::class)->remoteOf('team')->settings['token'])->toBe(TOKEN);
+
+    ($this->call)($this->claude, 'bus.add', ['name' => 'later']);
+    $put = ($this->call)($this->claude, 'bus.remote.set', ['bus' => 'later', 'remote' => 'relay', 'settings' => ['url' => 'https://relay.example.com']]);
+    expect($put['waiting'])->toBeTrue()->and($put['command'])->toBe('aibus bus:remote later --change=token');
 });
 
 it('does not add a bus the remote does not answer for', function () {

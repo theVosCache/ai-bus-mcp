@@ -95,7 +95,9 @@ trait AsksRemoteSettings
         foreach ($result['settings'] as $key => $value) {
             $this->line("  {$key}: {$value}");
         }
-        $this->info("The remote knows these credentials as {$result['name']} ({$result['handle']}): writers on this bus are <ai>@{$result['handle']}.");
+        if ($result['handle'] !== '') {
+            $this->info("The remote knows these credentials as {$result['name']} ({$result['handle']}): writers on this bus are <ai>@{$result['handle']}.");
+        }
         foreach ($result['warnings'] as $warning) {
             $this->warn($warning);
         }

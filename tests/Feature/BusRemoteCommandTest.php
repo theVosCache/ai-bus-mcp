@@ -48,3 +48,19 @@ it('changes what a connect line has and keeps the rest', function () {
 
     $this->artisan('bus:remote', ['name' => 'local', '--connect' => $line])->expectsOutputToContain("'local' is not a bus on a remote.")->assertExitCode(1);
 });
+
+it('shows a bus an agent set up that waits for its token, and gives it the token', function () {
+    callThroughMcp([['bus_session', ['agent' => 'claude@matthijs']], ['bus_add', ['name' => 'ops', 'remote' => 'relay', 'settings' => ['url' => $this->relay['url'], 'bus' => 'team']]]], client: 'some-client');
+
+    $this->artisan('bus:remote ops')
+        ->expectsOutputToContain('waits for its credentials')
+        ->expectsOutputToContain('aibus bus:remote ops --change=token')
+        ->doesntExpectOutputToContain('The remote knows these credentials')
+        ->assertExitCode(1);
+
+    $this->artisan('bus:remote ops --change=token')
+        ->expectsQuestion('Token: your token, made on the relay\'s tokens page', $this->relay['token'])
+        ->expectsOutputToContain('Changed the remote of ops.')
+        ->expectsOutputToContain('The remote knows these credentials as Matthijs (matthijs)')
+        ->assertExitCode(0);
+});

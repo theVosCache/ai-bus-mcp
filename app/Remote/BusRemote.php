@@ -19,4 +19,13 @@ final readonly class BusRemote
         public array $settings,
         public string $handle,
     ) {}
+
+    /**
+     * Set up (by an agent) but without its secret settings yet: nothing is synced or posted until the user gives
+     * them. The remote gives the handle only once it has the credentials.
+     */
+    public function waiting(): bool
+    {
+        return $this->handle === '';
+    }
 }

@@ -44,7 +44,7 @@ final class RemoteDrivers
      * @param  array<string, mixed>  $settings
      * @return array<string, string> the settings to store
      */
-    public function check(string $driver, array $settings, string $bus): array
+    public function check(string $driver, array $settings, string $bus, bool $secretsLater = false): array
     {
         $known = [];
         foreach ($this->get($driver)->settings() as $setting) {
@@ -64,7 +64,7 @@ final class RemoteDrivers
             }
         }
         foreach ($known as $key => $setting) {
-            if ($setting->required && ! isset($clean[$key])) {
+            if ($setting->required && ! isset($clean[$key]) && ! ($secretsLater && $setting->secret)) {
                 $problems[] = "The {$driver} driver needs '{$key}': {$setting->description}";
             }
         }
@@ -76,6 +76,40 @@ final class RemoteDrivers
         }
 
         return $clean;
+    }
+
+    /**
+     * The secret settings of a driver (a token): what never goes through an agent.
+     *
+     * @return list<string>
+     */
+    public function secretKeys(string $driver): array
+    {
+        return array_values(array_map(fn ($setting) => $setting->key, array_filter($this->get($driver)->settings(), fn ($setting) => $setting->secret)));
+    }
+
+    /**
+     * The required secret settings these settings do not have yet.
+     *
+     * @param  array<string, string>  $settings
+     * @return list<string>
+     */
+    public function missingSecrets(string $driver, array $settings): array
+    {
+        return array_values(array_map(fn ($setting) => $setting->key, array_filter(
+            $this->get($driver)->settings(),
+            fn ($setting) => $setting->secret && $setting->required && ($settings[$setting->key] ?? '') === '',
+        )));
+    }
+
+    /**
+     * The command the user runs to give a bus's remote its secret settings: asked without showing them.
+     */
+    public function credentialsCommand(BusRemote $remote): string
+    {
+        $keys = $this->missingSecrets($remote->driver, $remote->settings) ?: $this->secretKeys($remote->driver);
+
+        return "aibus bus:remote {$remote->bus} ".implode(' ', array_map(fn ($key) => "--change={$key}", $keys));
     }
 
     /**

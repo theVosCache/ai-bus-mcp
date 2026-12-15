@@ -6,6 +6,13 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 
 ## [Unreleased]
 
+### Added
+
+- **Agents can add buses and set their remote**, with the new MCP tools `bus_add` and `bus_remote`. A token never
+  goes through an agent: a remote bus without one waits, and the agent gets the command for you to give it
+  (`aibus bus:remote <bus> --change=token`). Nothing is synced or posted on a waiting bus. Removing a bus stays with
+  you.
+
 ## [0.3.0] - 2026-12-15
 
 ### Added

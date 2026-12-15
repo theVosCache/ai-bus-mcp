@@ -100,6 +100,10 @@ built yet: a Slack driver (5).
 - A connect line (`App\Remote\ConnectLine`) is a remote's settings in one line to paste: `aibus-remote:<driver>:`
   + base64url (no padding) of a JSON object of string settings, every key optional. The relay shows them; the TUI
   form's first field and `bus:add`/`bus:remote --connect` read them. It can hold a token: treat it as a secret.
+- Agents may add buses and change remote settings (`bus_add`, `bus_remote`), never a secret: the server refuses
+  secret keys from an AI connection. A remote without its secrets is stored with an empty handle: `BusRemote::waiting()`.
+  It is not synced and refuses posts; the answer carries `command` (`RemoteDrivers::credentialsCommand`) for the user.
+  Removing a bus or its remote stays with the user.
 - Never log or print a secret setting; lists show `…last4`. Tests use `Tests\Support\FakeRelay` (an in-memory
   driver, registered in config `aibus.remote_drivers`) or `startFakeRelay()` (the relay API over HTTP with `php -S`,
   used with the real relay driver), never a real relay.

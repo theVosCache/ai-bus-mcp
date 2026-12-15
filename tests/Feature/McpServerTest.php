@@ -2,6 +2,7 @@
 
 use App\Mcp\Servers\BusServer;
 use App\Mcp\Tools\AibusInfo;
+use App\Remote\ConnectLine;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Laravel\Mcp\Server\Transport\FakeTransporter;
 
@@ -46,4 +47,27 @@ it('returns the standard through bus_standard', function () {
 
     expect($replies[1]['result']['content'][0]['text'])->toContain('The aibus message standard, version 1')
         ->toContain('# CLAIM');
+});
+
+it('adds a bus through bus_add, and a remote bus that waits for the token the user gives', function () {
+    useTemporaryHome();
+    startServer();
+    $busLine = ConnectLine::make('relay', ['url' => 'https://relay.example.com', 'bus' => 'team']);
+    $tokenLine = ConnectLine::make('relay', ['url' => 'https://relay.example.com', 'token' => 'secret-token-1234']);
+
+    [$replies] = callThroughMcp([
+        ['bus_session', ['agent' => 'claude@matthijs']],
+        ['bus_add', ['name' => 'side']],
+        ['bus_add', ['name' => 'team', 'connect' => $busLine]],
+        ['bus_add', ['name' => 'other', 'connect' => $tokenLine]],
+        ['bus_remote', ['bus' => 'team', 'settings' => ['bus' => 'team-room']]],
+    ], client: 'some-client');
+
+    $text = fn (int $index) => $replies[$index]['result']['content'][0]['text'];
+    expect($text(2))->toContain('"side"')
+        ->and(json_decode($text(3), true)['command'])->toBe('aibus bus:remote team --change=token')
+        ->and($replies[4]['result']['isError'])->toBeTrue()
+        ->and($text(4))->toContain('never goes through an agent')->not->toContain('secret-token-1234')
+        ->and(json_decode($text(5), true)['settings'])->toBe(['url' => 'https://relay.example.com', 'bus' => 'team-room'])
+        ->and(array_column(serverClient()->call('bus.list')['buses'], 'name'))->toBe(['local', 'side', 'team']);
 });
