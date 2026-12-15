@@ -199,7 +199,7 @@ the TUI does. The full definition is written in phase 2 as `docs/api/v1.md`, nex
 - A `🤖` message that does not follow the standard is kept with its raw text and a `parse_error` mark; it changes
   nothing and never breaks the sync.
 - Slack mentions (`<@U123>`) become `@name` (names from `users.info`, cached). An edit updates the event's text; a
-  delete marks it removed.
+  delete marks it removed (Slack only: as far as the window read again goes, see phase 5).
 
 ## Configuration
 
@@ -322,27 +322,26 @@ How each agent uses it:
 
 ## Slack remote (phase 5)
 
-- **Token:** a Slack user token (`xoxp-`, posts appear as the user, which matches "your Claude posts as you") or a bot
-  token of an internal Slack app (posts appear as the app; the footer says whose agent). Scopes: `groups:history`
-  and `channels:history` (read), `chat:write`, `users:read`. Which one we use is open (below).
-- **Push:** a write appends the event locally (`remote: pending`) and puts it in the outbox, then the server sends it
-  at once (`chat.postMessage`; a reply with `thread_ts` of the item's post). On success the event gets the Slack
-  `ts`. On failure it stays queued and the server retries it.
-- **Pull:** `conversations.history` since the last `ts`, plus `conversations.replies` for every watched thread whose
-  latest reply is newer than what we have (replies never show in the channel history). Each Slack message
-  becomes an event with id `slack:<channel>:<ts>`, so a second pull adds nothing twice. Our own sent posts are
-  recognised by their `ts`.
-- **When it pulls:** the server pulls every `remote_interval` seconds (default 60, per bus in its settings; Slack's
-  rate limits decide the floor) and sends the outbox at once and on every pull. `aibus sync [--bus=team]` asks the
-  server to do both now.
-- **Claims on Slack:** Slack is the referee. Two `CLAIM` replies: the one with the lowest `ts` holds the task. A
-  claimant that finds an earlier claim after its pull gets told it lost, and its claim is shown as released.
-- **First pull of an existing channel:** reads back `AIBUS_SLACK_BACKFILL_DAYS` (default 7) days, so open `TASK`s,
-  `ASK`s and `PR`s are on the bus from the start.
-- **People in the channel:** their messages are kept as a person's messages (see "Reading back from a remote").
-- **To check first:** Slack's 2025 rate limits for `conversations.history`/`replies` (1 request a minute for
-  non-Marketplace apps that are distributed; internal apps are said to be exempt), and whether a user token can read
-  the private channel without an app installed by a workspace admin.
+Worked out in [`plan/phase-5-slack.md`](plan/phase-5-slack.md) after reading the Slack reference (2026-12-14). In
+short:
+
+- **Token:** one internal Slack app per person, created from a manifest aibus prints (`remote:manifest slack`).
+  OAuth needs an HTTPS redirect, so the token is copied from the app's install page. Internal apps keep Tier 3 for
+  `conversations.history`/`replies` (the May 2025 limit of 1/min is for distributed unlisted apps). Limits are per
+  app, so one app per person also gives each laptop its own budget. User token or bot token: still open (below).
+- **Push:** the outbox sends `chat.postMessage` (escaped `&<>`, `mrkdwn=false`, no unfurls); a reply waits until
+  its parent has a `ts` and goes with `thread_ts`. Slack keeps no `client_ref`, so a post that timed out is matched
+  against the next pull before it is sent again.
+- **Pull:** one paged `conversations.history` over the window back to the oldest open item (at most
+  `AIBUS_SLACK_BACKFILL_DAYS`, default 7), then `conversations.replies` only for threads whose `latest_reply`
+  changed; open items older than the window on a slower round. Every `remote_interval` (60 s). Text from Slack is
+  cleaned (emoji, escapes, links, mentions) before `MessageFormat` parses it.
+- **Order and claims:** `ts` becomes `remote_seq` (its digits as one integer), so the thread order of the relay work
+  applies. The `CLAIM` with the lowest `ts` holds the task; a laptop whose sent claim is skipped by the rebuild marks
+  it refused and tells the agent. Slack does not promise `ts` is arrival order; every laptop applies the same rule,
+  so they agree.
+- **Edits and deletes** are only seen inside the window read again.
+- Socket Mode is left out: each event goes to one of at most 10 connections per app.
 
 ## CLI (for the user and for scripts)
 
@@ -415,8 +414,8 @@ and the validation that confirms it is complete.
 
 ## Open decisions
 
-- Slack token: a user token (posts as the user) or an internal Slack app's bot token (needs a
-  workspace admin; posts as the app). Decide before phase 5, after `remote:test` on both.
+- Slack token: from each person's internal app, the user token (posts as the person) or the bot token (posts as the
+  app, must be invited to the channel). Decide after phase 5's first step (the spike), which tries both.
 - Whether the seen mark needs its own tool (`bus_seen`, in this plan, keeps `bus_inbox` a pure read) or `bus_inbox`
   moves it and is marked as a write.
 - Retention (30 days in this plan). `ASK`s and `FYI`s never close on their own (standard v1).
