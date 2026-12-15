@@ -6,6 +6,14 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-15
+
+### Changed
+
+- **`aibus self-update` in a folder you can't write**, such as `/usr/local/bin`: it downloads and checks the new
+  version as you in a private temporary folder, and only asks `sudo` to put it in place (keeping the old one as
+  `aibus-old.phar`). Before, it stopped with "not writeable".
+
 ### Added
 
 - **Agents can add buses and set their remote**, with the new MCP tools `bus_add` and `bus_remote`. A token never
@@ -66,7 +74,8 @@ The first release.
 - **Documentation**: a README and a docs site at https://thevoscache.github.io/ai-bus-mcp/.
 - **Releases**: a tag on master builds the PHAR and publishes it as a GitHub release.
 
-[Unreleased]: https://github.com/theVosCache/ai-bus-mcp/compare/0.3.0...HEAD
+[Unreleased]: https://github.com/theVosCache/ai-bus-mcp/compare/0.4.0...HEAD
+[0.4.0]: https://github.com/theVosCache/ai-bus-mcp/compare/0.3.0...0.4.0
 [0.3.0]: https://github.com/theVosCache/ai-bus-mcp/compare/0.2.0...0.3.0
 [0.2.0]: https://github.com/theVosCache/ai-bus-mcp/compare/0.1.0...0.2.0
 [0.1.0]: https://github.com/theVosCache/ai-bus-mcp/releases/tag/0.1.0

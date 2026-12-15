@@ -6,6 +6,7 @@ use App\Console\Kernel;
 use LaravelZero\Framework\Components\Updater\SelfUpdateCommand as LaravelZeroSelfUpdate;
 
 // Updating itself only happens in the built PHAR, so a test cannot run it; it was checked by hand with built PHARs
+// (also from a folder the user cannot write, where sudo puts it in place)
 // against the real 0.1.0 release. The strategy has its own tests in tests/Feature/Updater.
 
 it('updates only the built aibus, not a checkout', function () {

@@ -81,8 +81,9 @@ aibus self-update
 It downloads the latest [release](https://github.com/theVosCache/ai-bus-mcp/releases) when it is newer, checks it
 against the SHA-256 digest GitHub gives for it, and replaces the running `aibus`. The old one is kept next to it as
 `aibus-old.phar`. The aibus server is stopped, so the next command (or launchd) starts the new version; restart
-your AI sessions so their MCP processes use it too. The folder `aibus` is in must be writable by you; otherwise run
-it with `sudo`.
+your AI sessions so their MCP processes use it too. When you can't write the folder `aibus` is in (such as
+`/usr/local/bin`), aibus downloads and checks the new version as you, and only asks `sudo` (your password) to put it
+in place. Don't run `sudo aibus self-update` itself.
 
 ## First steps
 
