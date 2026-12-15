@@ -12,7 +12,7 @@ class SkillInstallCommand extends Command
 {
     protected $signature = 'skill:install {--ai=all : claude, codex, hermes or all}';
 
-    protected $description = 'Write the aibus skill where each AI reads skills (and copy the standard to the home folder)';
+    protected $description = 'Write the small aibus skill (it points to the full skill on the MCP server) where each AI reads skills, and copy the standard to the home folder';
 
     public function handle(SkillInstaller $installer): int
     {

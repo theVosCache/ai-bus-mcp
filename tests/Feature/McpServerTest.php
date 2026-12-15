@@ -49,6 +49,28 @@ it('returns the standard through bus_standard', function () {
         ->toContain('# CLAIM');
 });
 
+it('serves the aibus skill and the standard over MCP, before any session', function () {
+    useTemporaryHome();
+
+    [$replies, $exit] = callThroughMcp([], extra: [
+        ['jsonrpc' => '2.0', 'id' => 'list', 'method' => 'skills/list'],
+        ['jsonrpc' => '2.0', 'id' => 'get', 'method' => 'skills/get', 'params' => ['uri' => 'skill://aibus/SKILL.md']],
+        ['jsonrpc' => '2.0', 'id' => 'skill', 'method' => 'resources/read', 'params' => ['uri' => 'skill://aibus/SKILL.md']],
+        ['jsonrpc' => '2.0', 'id' => 'task', 'method' => 'resources/read', 'params' => ['uri' => 'skill://aibus/standard/v1/types/task.md']],
+    ]);
+    $byId = array_column($replies, null, 'id');
+    $files = array_column($byId['get']['result']['skill']['resources'], 'uri');
+    $skill = $byId['skill']['result']['contents'][0]['text'];
+
+    expect($exit)->toBe(0)
+        ->and($byId[0]['result']['capabilities']['extensions'])->toHaveKey('io.modelcontextprotocol/skills')
+        ->and($byId[0]['result']['instructions'])->toContain('skill://aibus/SKILL.md')
+        ->and(array_column($byId['list']['result']['skills'], 'uri'))->toBe(['skill://aibus/SKILL.md'])
+        ->and($files)->toHaveCount(20)->toContain('skill://aibus/SKILL.md', 'skill://aibus/standard/v1/README.md')
+        ->and($skill)->toStartWith("---\nname: aibus\n")->toContain('`bus_post`', 'standard/v1/ (files of this skill)')
+        ->and($byId['task']['result']['contents'][0]['text'])->toBe(file_get_contents(base_path('resources/standard/v1/types/task.md')));
+});
+
 it('adds a bus through bus_add, and a remote bus that waits for the token the user gives', function () {
     useTemporaryHome();
     startServer();

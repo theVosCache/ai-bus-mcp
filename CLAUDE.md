@@ -82,8 +82,11 @@ built yet: a Slack driver (5).
 - Two disks (`App\Support\Disks`): `internal` (resources/, only read) and `home` (the home folder). The standard is
   copied to `<home>/standard/v1/` on `serve` and `skill:install`.
 - The skill is `resources/skill/aibus.md` filled in by `App\Skill\SkillText`; a new tool or type shows up in it by
-  itself (a test checks every tool and type is named). `skill:install` only replaces files carrying
-  `SkillText::MARKER`.
+  itself (a test checks every tool and type is named).
+- The MCP server serves the full skill (`App\Mcp\Skills\AibusSkill`, `BusServer::$skills`, laravel/mcp's skills
+  extension): `skill://aibus/SKILL.md` plus the standard as `skill://aibus/standard/v1/...`. `skill:install` writes
+  only a small wrapper (`SkillText::WRAPPER`) that points there or to `aibus skill:show`, and only replaces files
+  carrying `SkillText::MARKER`.
 
 ## Remote buses (drivers)
 - A bus has at most one remote, set when the bus is added: a driver name (`buses.remote`), that driver's settings

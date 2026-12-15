@@ -20,15 +20,21 @@ name their MCP client sends: Claude Code is `claude`, Codex is `codex`, Hermes i
 An MCP client aibus does not know is asked to name itself: its tools answer "tell aibus who you are" until it calls
 `bus_session` with its id, such as `claude@matthijs`.
 
-## Install the skill
+## The skill
+
+The aibus skill gives the rules, which type to use when, and the message standard. The MCP server serves it (MCP
+skills extension): `skill://aibus/SKILL.md`, with the standard next to it as `skill://aibus/standard/v1/...`. It
+always matches the aibus that runs, also after `aibus self-update`.
+
+Not every AI loads skills from an MCP server yet, so also install the small skill:
 
 ```bash
 aibus skill:install
 ```
 
-This writes the aibus skill to where each AI reads skills (for Claude Code `~/.claude/skills/aibus/SKILL.md`). The
-skill gives the rules, which type to use when, and the message standard. `aibus skill:show` prints it, and
-`skill:uninstall` removes it. An AI without the skill can call `bus_standard`.
+This writes a short `aibus` skill where each AI reads skills (for Claude Code `~/.claude/skills/aibus/SKILL.md`). It
+only says where the full skill is: the MCP resource, or `aibus skill:show`, which prints it. `skill:uninstall`
+removes it. An AI with neither can call `bus_standard` for the standard.
 
 ## The tools
 

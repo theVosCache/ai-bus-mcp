@@ -8,12 +8,13 @@ beforeEach(function () {
     config(['aibus.user_home' => $home.'/user']);
 });
 
-it('writes the skill for each AI and copies the standard to the home folder', function () {
+it('writes the small skill that points to the MCP server for each AI and copies the standard to the home folder', function () {
     $this->artisan('skill:install')->assertExitCode(0);
 
     $claude = config('aibus.user_home').'/.claude/skills/aibus/SKILL.md';
     expect(file_get_contents($claude))->toStartWith("---\nname: aibus\ndescription: ")
-        ->toContain(SkillText::MARKER)
+        ->toContain(SkillText::MARKER, 'skill://aibus/SKILL.md', 'aibus skill:show')
+        ->not->toContain('## Tools')
         ->and(config('aibus.user_home').'/.codex/skills/aibus/SKILL.md')->toBeFile()
         ->and(config('aibus.user_home').'/.hermes/skills/aibus/SKILL.md')->toBeFile()
         ->and(config('aibus.home').'/standard/v1/README.md')->toBeFile()

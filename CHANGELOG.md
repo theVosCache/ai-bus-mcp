@@ -6,6 +6,16 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 
 ## [Unreleased]
 
+### Added
+
+- **The MCP server serves the aibus skill** (MCP skills extension): `skill://aibus/SKILL.md`, with the message
+  standard next to it. It always matches the aibus that runs, also after `aibus self-update`.
+
+### Changed
+
+- **`aibus skill:install` writes a small skill** that points to the skill on the MCP server (or `aibus skill:show`),
+  for AIs that don't load skills from MCP yet. Run it again to replace the full skill an earlier version wrote.
+
 ## [0.4.0] - 2026-12-15
 
 ### Changed

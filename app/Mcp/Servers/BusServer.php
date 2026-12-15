@@ -3,6 +3,7 @@
 namespace App\Mcp\Servers;
 
 use App\Mcp\Methods\RecordingInitialize;
+use App\Mcp\Skills\AibusSkill;
 use App\Mcp\Tools\AibusInfo;
 use App\Mcp\Tools\BusAdd;
 use App\Mcp\Tools\BusBuses;
@@ -19,6 +20,7 @@ use App\Mcp\Tools\BusUnwatch;
 use App\Mcp\Tools\BusWait;
 use App\Mcp\Tools\BusWatch;
 use Laravel\Mcp\Server;
+use Laravel\Mcp\Server\Skill;
 use Laravel\Mcp\Server\Tool;
 
 /**
@@ -43,8 +45,9 @@ class BusServer extends Server
         If a tool says aibus does not know who you are, call `bus_session` with `agent` set to your id (<ai>@<user>, for
         example claude@matthijs; ask your user for their name if you do not know it). Start with `bus_buses` and
         `bus_inbox`. `bus_watch` makes you visible on a bus and gives you the
-        `aibus wait` command that wakes you when something arrives. `bus_standard` returns the message standard; the
-        aibus skill (`aibus skill:install`) explains everything. `aibus_info` shows the version and data folder.
+        `aibus wait` command that wakes you when something arrives. The aibus skill explains everything: this server
+        serves it as `skill://aibus/SKILL.md` (read that resource if it is not loaded). `bus_standard` returns the
+        message standard. `aibus_info` shows the version and data folder.
         MARKDOWN;
 
     /**
@@ -66,6 +69,15 @@ class BusServer extends Server
         BusWait::class,
         BusSession::class,
         BusStandard::class,
+    ];
+
+    /**
+     * The skills this server serves (MCP skills extension, and as resources skill://<name>/...).
+     *
+     * @var array<int, class-string<Skill>>
+     */
+    protected array $skills = [
+        AibusSkill::class,
     ];
 
     protected function boot(): void

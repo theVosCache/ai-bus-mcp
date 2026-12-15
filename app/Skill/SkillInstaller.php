@@ -8,7 +8,8 @@ use App\Support\AtomicFile;
 use RuntimeException;
 
 /**
- * Writes the skill where each AI reads skills (config aibus.skills), and removes it again. Only replaces or removes a
+ * Writes the small aibus skill (a pointer to the full skill on the MCP server) where each AI reads skills (config
+ * aibus.skills), and removes it again. Only replaces or removes a
  * file that aibus wrote itself (it carries SkillText::MARKER).
  */
 final class SkillInstaller
@@ -41,7 +42,7 @@ final class SkillInstaller
         StandardCopy::sync();
 
         $path = self::path($ai);
-        $contents = $this->text->skillFile();
+        $contents = $this->text->wrapperFile();
 
         if (is_file($path)) {
             $current = (string) file_get_contents($path);
