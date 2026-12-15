@@ -6,6 +6,15 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
+### Added
+
+- **Connect lines**: paste a line from the remote (`aibus-remote:relay:…`, the relay shows one for a new token and
+  for each bus) to set up a bus's remote in one go. In `aibus tui` it goes in the first field of the remote form; on
+  the command line it is `bus:add <name> --connect=<line>` or `bus:remote <name> --connect=<line>`, and `--connect=-`
+  reads it from standard input so the token stays out of the shell history.
+
 ## [0.2.0] - 2026-12-14
 
 ### Added
@@ -50,6 +59,7 @@ The first release.
 - **Documentation**: a README and a docs site at https://thevoscache.github.io/ai-bus-mcp/.
 - **Releases**: a tag on master builds the PHAR and publishes it as a GitHub release.
 
-[Unreleased]: https://github.com/theVosCache/ai-bus-mcp/compare/0.2.0...HEAD
+[Unreleased]: https://github.com/theVosCache/ai-bus-mcp/compare/0.3.0...HEAD
+[0.3.0]: https://github.com/theVosCache/ai-bus-mcp/compare/0.2.0...0.3.0
 [0.2.0]: https://github.com/theVosCache/ai-bus-mcp/compare/0.1.0...0.2.0
 [0.1.0]: https://github.com/theVosCache/ai-bus-mcp/releases/tag/0.1.0

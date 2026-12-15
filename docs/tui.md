@@ -32,6 +32,7 @@ credentials they are.
 
 - `r` puts a local, empty bus on a remote. With more than one kind of remote you first pick the kind.
 - `e` edits the remote's settings. Each setting is an input field; type in it, Tab or ↑↓ to move, Ctrl+S (or Enter
-  on the last field) to save. A secret such as a token is typed hidden, and left empty it stays as it was. aibus asks
+  on the last field) to save. The first field takes a connect line from the remote (`aibus-remote:…`, the relay shows
+  one); leaving it fills in the settings the line has. A secret such as a token is typed hidden, and left empty it stays as it was. aibus asks
   the remote about the credentials before it saves anything.
 - `t` checks the credentials, `s` syncs now, `x` makes the bus local again.

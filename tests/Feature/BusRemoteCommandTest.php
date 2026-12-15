@@ -1,5 +1,7 @@
 <?php
 
+use App\Remote\ConnectLine;
+
 beforeEach(function () {
     useTemporaryHome();
     startServer();
@@ -33,4 +35,16 @@ it('fails with what does not match', function () {
 
     $this->artisan('bus:remote ops')->expectsOutputToContain('may not use this bus on the remote')->assertExitCode(1);
     $this->artisan('bus:remote local')->expectsOutputToContain("'local' is a local bus")->assertExitCode(1);
+});
+
+it('changes what a connect line has and keeps the rest', function () {
+    $line = ConnectLine::make('relay', ['url' => $this->relay['url'], 'bus' => 'team']);
+
+    $this->artisan('bus:remote', ['name' => 'team', '--connect' => $line])
+        ->expectsOutputToContain('Changed the remote of team.')
+        ->expectsOutputToContain('bus: team')
+        ->expectsOutputToContain('token: …1234')
+        ->assertExitCode(0);
+
+    $this->artisan('bus:remote', ['name' => 'local', '--connect' => $line])->expectsOutputToContain("'local' is not a bus on a remote.")->assertExitCode(1);
 });

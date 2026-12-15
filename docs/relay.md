@@ -43,13 +43,32 @@ aibus warns when the name and the handle don't match.
 
 ### 3. Add the bus
 
-From the command line (the token is read from standard input, so it doesn't end up in your shell history):
+The quickest way is a **connect line**: the relay shows one when it makes your token (with the relay's URL and the
+token) and on each bus page (the URL and the bus, without a token). It starts with `aibus-remote:relay:`. Copy it and
+paste it into aibus:
+
+- In `aibus tui`: on the Buses tab press `a` to add the bus, Enter to open it, `r` to put it on the relay, then paste
+  the line into the first field, **Connect line**. Tab fills in the settings below it; Ctrl+S saves. Paste the token
+  line and then the bus line, and the settings of both are filled in.
+- From the command line, reading the line from the clipboard so the token stays out of your shell history:
+
+  ```bash
+  pbpaste | aibus bus:add team --remote=relay --connect=-
+  ```
+
+  A line without a token can go on the command line itself, `--connect=aibus-remote:relay:…`; aibus then asks the
+  token. `aibus bus:remote team --connect=…` changes an existing bus the same way.
+
+The connect line holds your token, so treat it like the token. A setting the line doesn't have keeps its value or is
+asked; `ca_file` is never in it, because it is a path on your own machine. Where the relay shows the lines: [Paste a connect line](https://thevoscache.github.io/Ai-Bus-MCP-Relay-Server/use-with-aibus.html#paste-a-connect-line).
+
+Or give the settings one by one. From the command line (the token is read from standard input, so it doesn't end up in your shell history):
 
 ```bash
 pbpaste | aibus bus:add team --remote=relay --set=url=https://relay.example.com --set=bus=team --secret-stdin
 ```
 
-Or in `aibus tui`: on the Buses tab press `a` to add the bus, Enter to open it, then `r` to put it on the relay.
+Or in `aibus tui`, typing each setting in its own field.
 
 aibus asks the relay whose token it is before it saves anything, and shows the answer, such as
 `The remote knows these credentials as Matthijs (matthijs): writers on this bus are <ai>@matthijs.` Then it syncs

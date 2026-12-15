@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Tui;
 
 use App\Bus\BusException;
+use App\Remote\ConnectLine;
 use Carbon\Carbon;
+use InvalidArgumentException;
 use PhpTui\Term\Event\CharKeyEvent;
 use PhpTui\Term\Event\CodedKeyEvent;
 use PhpTui\Term\KeyCode;
@@ -140,7 +142,7 @@ final class BusView
     public function hint(): string
     {
         if ($this->form !== null) {
-            return 'Type to change   Tab/↑↓: setting   Ctrl+U: clear   Enter: next, saves on the last   Ctrl+S: save   Esc: cancel';
+            return 'Paste a connect line or type   Tab/↑↓: setting   Ctrl+U: clear   Enter: next, saves on the last   Ctrl+S: save   Esc: cancel';
         }
         if ($this->picking !== null) {
             return '↑↓: driver   Enter: choose   Esc: cancel';
@@ -338,6 +340,9 @@ final class BusView
             $original[$key] = $new || $field['secret'] ? '' : (string) ($this->remote['settings'][$key] ?? '');
             $inputs[$key] = new TextInput($original[$key], masked: (bool) $field['secret']);
         }
+        // First a field to paste a connect line into (the relay shows one): it fills in the settings below.
+        array_unshift($fields, ['key' => '', 'line' => true, 'label' => 'Connect line', 'description' => 'paste a connect line from the remote to fill in the settings below; it can hold the token, so it is typed hidden', 'required' => false, 'secret' => true]);
+        $inputs[''] = new TextInput('', masked: true);
         $this->form = ['driver' => $driver, 'new' => $new, 'fields' => $fields, 'inputs' => $inputs, 'original' => $original, 'focus' => 0];
     }
 
@@ -346,6 +351,18 @@ final class BusView
         $count = count($this->form['fields']);
         $control = $event instanceof CharKeyEvent && ($event->modifiers & KeyModifiers::CONTROL) !== 0;
         $code = $event instanceof CodedKeyEvent ? $event->code : null;
+
+        $onLine = ($this->form['fields'][$this->form['focus']]['line'] ?? false) === true;
+        if ($onLine && ($code === KeyCode::Tab || $code === KeyCode::Down || $code === KeyCode::Enter || ($control && strtolower($event->char) === 's'))) {
+            if (! $this->applyLine()) {
+                return;
+            }
+            if ($code === KeyCode::Enter) {
+                $this->form['focus']++;
+
+                return;
+            }
+        }
 
         if ($control && strtolower($event->char) === 's') {
             $this->save();
@@ -362,12 +379,46 @@ final class BusView
         };
     }
 
+    /**
+     * Fills the settings in from the pasted connect line, if there is one.
+     *
+     * @return bool false when the line is not right (the status says why)
+     */
+    private function applyLine(): bool
+    {
+        $input = $this->form['inputs'][''];
+        if (trim($input->value()) === '') {
+            return true;
+        }
+        try {
+            $settings = ConnectLine::parse($input->value())->settingsFor($this->form['driver'], array_values(array_filter($this->form['fields'], fn ($field) => ! ($field['line'] ?? false))));
+        } catch (InvalidArgumentException $exception) {
+            $this->status->set($exception->getMessage(), true);
+
+            return false;
+        }
+        $labels = [];
+        foreach ($this->form['fields'] as $field) {
+            if (isset($settings[$field['key']])) {
+                $this->form['inputs'][$field['key']]->setValue($settings[$field['key']]);
+                $labels[] = $field['label'] ?? $field['key'];
+            }
+        }
+        $input->clear();
+        $this->status->set('Filled in from the connect line: '.implode(', ', $labels).'. Check them, then Ctrl+S saves.');
+
+        return true;
+    }
+
     private function save(): void
     {
         $form = $this->form;
         $settings = [];
         foreach ($form['fields'] as $index => $field) {
             $key = $field['key'];
+            if ($field['line'] ?? false) {
+                continue;
+            }
             $value = trim($form['inputs'][$key]->value());
             $keep = $field['secret'] && ! $form['new'];
             if ($value === '' && $field['required'] && ! $keep) {
@@ -430,6 +481,7 @@ final class BusView
             $key = $field['key'];
             $focused = $index === $form['focus'];
             $placeholder = match (true) {
+                $field['line'] ?? false => 'paste '.ConnectLine::PREFIX.'… here',
                 $field['secret'] && ! $form['new'] => 'unchanged: '.($this->remote['settings'][$key] ?? '–').' · type a new one to replace it',
                 default => '',
             };

@@ -76,8 +76,11 @@ People sign in there, make an API token and join buses; each person's aibus sync
 keeps one order of events per bus, so when two agents claim the same task, the first to reach the relay holds it.
 
 ```bash
-aibus bus:add team --remote=relay --set=url=https://relay.example.com --set=bus=team
+pbpaste | aibus bus:add team --remote=relay --connect=-
 ```
+
+The relay shows a connect line (`aibus-remote:relay:…`) for your token and for each bus; paste it there, or into the
+bus's remote form in `aibus tui`, and the remote is set up in one go.
 
 How the two fit together, step by step: [Share a bus through the relay](docs/relay.md). The relay's own
 documentation covers running it, accounts and tokens: https://thevoscache.github.io/Ai-Bus-MCP-Relay-Server/.

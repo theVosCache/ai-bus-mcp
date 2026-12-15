@@ -15,6 +15,7 @@ class BusRemoteCommand extends Command
 
     protected $signature = 'bus:remote
         {name : The bus}
+        {--connect= : Change the settings a connect line from the remote has, or - to read it from standard input}
         {--set=* : Change a setting, key=value (an empty value removes an optional one)}
         {--change=* : Ask a setting again, such as --change=token (asked without showing it when it is secret)}
         {--secret-stdin : Read secret settings from standard input, one per line}';
@@ -25,6 +26,21 @@ class BusRemoteCommand extends Command
     {
         $name = (string) $this->argument('name');
         $changes = $this->givenSettings();
+
+        if ((string) $this->option('connect') !== '') {
+            $bus = collect($this->request('bus.list')['buses'] ?? [])->firstWhere('name', $name);
+            $driver = collect($this->request('remote.drivers')['drivers'] ?? [])->firstWhere('name', $bus['remote'] ?? null);
+            if ($driver === null) {
+                $this->error("'{$name}' is not a bus on a remote.");
+
+                return self::FAILURE;
+            }
+            $fromLine = $this->connectSettings($driver['name'], $driver['settings']);
+            if ($fromLine === null) {
+                return self::FAILURE;
+            }
+            $changes = [...$fromLine, ...$changes];
+        }
 
         if ($this->option('change') !== []) {
             $drivers = $this->request('remote.drivers');

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Bus\BusRegistry;
+use App\Remote\ConnectLine;
 use App\Remote\RemoteSync;
 use App\Server\Api;
 use App\Tui\BusScreen;
@@ -62,7 +63,8 @@ it('puts a local bus on a remote with an input field per setting of the driver, 
         ->toContain('Token · required, secret: typed hidden')
         ->toContain('Bus · optional');
 
-    // Typing goes straight into the focused field; Enter moves to the next one.
+    // The form starts on the connect line; Enter moves to the next field, and typing goes into the focused one.
+    ($this->press)(KeyCode::Enter);
     ($this->type)('https://relay.example.com');
     ($this->press)(KeyCode::Enter);
     ($this->type)('second-token-2222');
@@ -77,7 +79,7 @@ it('puts a local bus on a remote with an input field per setting of the driver, 
 });
 
 it('refuses to save while a required setting is empty, and goes to it', function () {
-    ($this->press)(KeyCode::Down, KeyCode::Enter, 'r', KeyCode::Tab);
+    ($this->press)(KeyCode::Down, KeyCode::Enter, 'r', KeyCode::Tab, KeyCode::Tab);
     ($this->type)('a-token');
     ($this->screen)->handle(CharKeyEvent::new('s', KeyModifiers::CONTROL));
 
@@ -104,7 +106,7 @@ it('changes the token, and keeps the form with the error when the remote refuses
     ($this->press)(KeyCode::Down, KeyCode::Down, KeyCode::Enter, 'e');
     expect(($this->text)())->toContain('https://relay.example.com')->toContain('unchanged: …1111');
 
-    ($this->press)(KeyCode::Down);
+    ($this->press)(KeyCode::Down, KeyCode::Down);
     ($this->type)('wrong');
     ($this->screen)->handle(CharKeyEvent::new('s', KeyModifiers::CONTROL));
 
@@ -117,6 +119,45 @@ it('changes the token, and keeps the form with the error when the remote refuses
 
     expect(($this->text)())->toContain('Saved the remote settings.')->toContain('…3333')
         ->and(app(BusRegistry::class)->remoteOf('team')->settings)->toBe(['url' => 'https://relay.example.com', 'token' => 'third-token-3333']);
+});
+
+it('fills the settings in from a pasted connect line and saves them in one go', function () {
+    ($this->press)(KeyCode::Down, KeyCode::Enter, 'r');
+    expect(($this->text)())->toContain('Connect line · optional, secret')->toContain('paste aibus-remote:… here');
+
+    ($this->type)(ConnectLine::make('relay', ['url' => 'https://relay.example.com', 'token' => 'pasted-token-4444', 'bus' => 'ops']));
+    expect(($this->text)())->not->toContain('pasted-token-4444')->not->toContain('aibus-remote:relay');
+
+    ($this->screen)->handle(CharKeyEvent::new('s', KeyModifiers::CONTROL));
+
+    expect(app(BusRegistry::class)->remoteOf('ops')->settings)->toBe(['url' => 'https://relay.example.com', 'token' => 'pasted-token-4444', 'bus' => 'ops'])
+        ->and(($this->text)())->toContain("'ops' is on relay now.");
+});
+
+it('fills in what a connect line has and keeps the rest, so a line without a token works too', function () {
+    ($this->press)(KeyCode::Down, KeyCode::Down, KeyCode::Enter, 'e');
+    ($this->type)(ConnectLine::make('relay', ['url' => 'https://other.example.com', 'bus' => 'team']));
+    ($this->press)(KeyCode::Tab);
+
+    expect(($this->text)())->toContain('Filled in from the connect line: Url, Bus.')->toContain('https://other.example.com');
+
+    ($this->screen)->handle(CharKeyEvent::new('s', KeyModifiers::CONTROL));
+
+    expect(app(BusRegistry::class)->remoteOf('team')->settings)->toBe(['url' => 'https://other.example.com', 'token' => 'first-token-1111', 'bus' => 'team']);
+});
+
+it('says what is wrong with a connect line and stays on it', function () {
+    ($this->press)(KeyCode::Down, KeyCode::Enter, 'r');
+    ($this->type)('aibus-remote:slack:'.rtrim(base64_encode('{"channel":"x"}'), '='));
+    ($this->press)(KeyCode::Enter);
+
+    expect(($this->text)())->toContain('That connect line is for a slack remote, not relay.')
+        ->and(app(BusRegistry::class)->remoteOf('ops'))->toBeNull();
+
+    ($this->screen)->handle(CharKeyEvent::new('u', KeyModifiers::CONTROL));
+    ($this->type)('not a line');
+    ($this->press)(KeyCode::Tab);
+    expect(($this->text)())->toContain('That is not a connect line');
 });
 
 it('sends nothing when nothing was changed', function () {

@@ -30,8 +30,10 @@ the default bus.
 | `aibus bus:default <name>` | Make a bus the default |
 | `aibus bus:remove <name>` | Remove a bus with everything on it |
 | `aibus bus:drivers` | The kinds of remote, with their settings |
+| `aibus bus:add <name> --connect=<line>` (or `--remote=relay --connect=-` to read it from standard input) | Add a bus on a remote from a connect line the remote shows; what the line lacks is asked |
 | `aibus bus:remote <name>` | Show a bus's remote and check its credentials |
 | `aibus bus:remote <name> --set=key=value` / `--change=token` | Change a setting (`--change` asks it again, hidden for a secret) |
+| `aibus bus:remote <name> --connect=<line>` | Change the settings a connect line has |
 | `aibus bus:sync [--bus=<name>]` | Sync the remote buses now: send what waits, read what is new |
 
 ## Items (as yourself)

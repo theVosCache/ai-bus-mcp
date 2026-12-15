@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Commands\Concerns;
 
+use App\Remote\ConnectLine;
+use InvalidArgumentException;
+
 /**
  * Asks a remote driver's settings for a bus: `--set=key=value` first, then the rest asked (secrets without showing
  * them, or read from standard input with --secret-stdin).
@@ -56,6 +59,31 @@ trait AsksRemoteSettings
         }
 
         return $settings;
+    }
+
+    /**
+     * The settings of `--connect`: a connect line, or `-` to read it from standard input (so the token stays out of
+     * the shell history). `--set` goes over what the line has.
+     *
+     * @param  list<array{key: string}>  $fields  the driver's settings
+     * @return array<string, string>|null null when the line is not right (the error is printed)
+     */
+    protected function connectSettings(string $driver, array $fields): ?array
+    {
+        $line = (string) $this->option('connect');
+        if ($line === '') {
+            return [];
+        }
+        if ($line === '-') {
+            $line = (string) fgets(STDIN);
+        }
+        try {
+            return ConnectLine::parse($line)->settingsFor($driver, $fields);
+        } catch (InvalidArgumentException $exception) {
+            $this->error('Nothing was changed. '.$exception->getMessage());
+
+            return null;
+        }
     }
 
     /**

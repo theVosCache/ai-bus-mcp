@@ -6,6 +6,8 @@ namespace App\Commands;
 
 use App\Commands\Concerns\AsksRemoteSettings;
 use App\Commands\Concerns\TalksToServer;
+use App\Remote\ConnectLine;
+use InvalidArgumentException;
 use LaravelZero\Framework\Commands\Command;
 
 class BusAddCommand extends Command
@@ -16,6 +18,7 @@ class BusAddCommand extends Command
     protected $signature = 'bus:add
         {name : The bus name}
         {--remote= : Put the bus on a remote with this driver (aibus bus:drivers)}
+        {--connect= : A connect line from the remote (the relay shows one), or - to read it from standard input}
         {--set=* : A remote setting as key=value; the others are asked}
         {--secret-stdin : Read secret settings (a token) from standard input, one per line}';
 
@@ -25,6 +28,21 @@ class BusAddCommand extends Command
     {
         $name = (string) $this->argument('name');
         $driver = $this->option('remote');
+        $line = (string) $this->option('connect');
+        if (($driver === null || $driver === '') && $line !== '') {
+            if ($line === '-') {
+                $this->error('Say which remote with --remote when the connect line comes from standard input.');
+
+                return self::FAILURE;
+            }
+            try {
+                $driver = ConnectLine::parse($line)->driver;
+            } catch (InvalidArgumentException $exception) {
+                $this->error('Nothing was changed. '.$exception->getMessage());
+
+                return self::FAILURE;
+            }
+        }
         if ($driver === null || $driver === '') {
             if ($this->request('bus.add', ['name' => $name]) === null) {
                 return self::FAILURE;
@@ -42,7 +60,11 @@ class BusAddCommand extends Command
             return self::FAILURE;
         }
 
-        $settings = $this->askSettings($wanted['settings'], $this->givenSettings(), $this->input->isInteractive());
+        $fromLine = $this->connectSettings($driver, $wanted['settings']);
+        if ($fromLine === null) {
+            return self::FAILURE;
+        }
+        $settings = $this->askSettings($wanted['settings'], [...$fromLine, ...$this->givenSettings()], $this->input->isInteractive() && $fromLine === []);
         if ($settings === null) {
             return self::FAILURE;
         }
