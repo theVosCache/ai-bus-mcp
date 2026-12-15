@@ -95,4 +95,5 @@ it with `sudo`.
    `DONE`.
 5. Follow it all in `aibus tui`.
 
-To share a bus with your team, see [Share a bus through the relay](relay.md).
+To share a bus with your team, see [Set up for your team](team.md), a checklist for each member, and
+[Share a bus through the relay](relay.md) for how it works.
