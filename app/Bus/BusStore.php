@@ -644,7 +644,7 @@ final class BusStore
         }
 
         $existing = $this->db()->table('items')->where('bus', $bus)->where('id', $id)->first();
-        $finished = $thread->state->isFinished();
+        $finished = $thread->isFinished();
         $row = [
             'type' => $thread->opening->type->value,
             'state' => $thread->state->value,
@@ -750,7 +750,7 @@ final class BusStore
                     'holder' => $next->holder !== null ? (string) $next->holder : null,
                     'last_event' => $event,
                     'updated_at' => $now,
-                    'finished_at' => $next->state->isFinished() ? $now : null,
+                    'finished_at' => $next->isFinished() ? $now : null,
                 ]);
             }
         }

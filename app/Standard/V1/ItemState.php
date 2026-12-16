@@ -11,7 +11,7 @@ namespace App\Standard\V1;
  * - ASK: open → answered → closed; open → closed.
  * - FYI: open → closed.
  * - PR: open → merged or closed.
- * - CHECK IN REQUEST: open → answered.
+ * - CHECK IN REQUEST: open → answered, which finishes it (see Thread::isFinished).
  */
 enum ItemState: string
 {

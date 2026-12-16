@@ -341,7 +341,9 @@ final class BusScreen
      */
     private function handleItemKeys(?string $char, array $item): void
     {
-        if ($char === 'c') {
+        if ($char === 'c' && $item['type'] === 'CHECK IN REQUEST') {
+            $this->status->set('A CHECK IN REQUEST is not closed: it ends when the agent answers it.', true);
+        } elseif ($char === 'c') {
             $this->confirm = ['purpose' => 'close', 'question' => "Close {$item['bus']}/{$item['id']} ({$item['tldr']})?", 'target' => $item];
         } elseif ($char === 'r') {
             $this->input = ['purpose' => 'reply', 'label' => "FYI reply to {$item['id']}: TLDR", 'text' => '', 'target' => $item];

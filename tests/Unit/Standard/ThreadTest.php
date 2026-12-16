@@ -144,6 +144,14 @@ it('lets only the addressed AI answer a CHECK IN REQUEST', function () {
         ->and($thread->with($checkIn(F::codex()))->state)->toBe(ItemState::Answered);
 });
 
+it('finishes a CHECK IN REQUEST when it is answered', function () {
+    $answered = Thread::open(F::checkInRequest())->with(new Message(MessageType::CheckIn, signer: F::codex(), id: F::checkInId()));
+
+    expect(Thread::open(F::checkInRequest())->isFinished())->toBeFalse()
+        ->and($answered->isFinished())->toBeTrue()
+        ->and(problemsOf($answered, new Message(MessageType::CheckIn, signer: F::codex(), id: F::checkInId())))->toContain('already answered');
+});
+
 it('refuses FAILED and replies with another thread\'s id', function () {
     expect(problemsOf(claimedTask(), F::reply(MessageType::Failed, 'Giving up', F::codex(), 'No access.')))->toContain('concept type')
         ->and(problemsOf(claimedTask(), F::reply(MessageType::Fyi, 'Note', F::codex(), id: F::askId())))->toContain('not the id of this thread');

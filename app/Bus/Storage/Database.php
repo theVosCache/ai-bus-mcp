@@ -179,6 +179,13 @@ final class Database
                     $table->timestamp('synced_at')->nullable();
                 });
             },
+
+            // An answered CHECK IN REQUEST is finished: it left the open items only from this version on.
+            3 => function () {
+                DB::connection('aibus')->table('items')
+                    ->where('type', 'CHECK IN REQUEST')->where('state', 'answered')->whereNull('finished_at')
+                    ->update(['finished_at' => DB::raw('updated_at')]);
+            },
         ];
     }
 }

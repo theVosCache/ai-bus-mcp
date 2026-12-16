@@ -59,7 +59,7 @@ final readonly class Thread
             return [];
         }
 
-        if ($this->state->isFinished()) {
+        if ($this->isFinished()) {
             return ["This {$opening->type->value} is already {$this->state->value}."];
         }
 
@@ -153,6 +153,16 @@ final readonly class Thread
         }
 
         return new self($this->opening, [...$this->replies, $reply], $state, $holder, $askOpen);
+    }
+
+    /**
+     * Whether the thread takes no more replies that change something. A CHECK IN REQUEST ends when it is answered;
+     * other answered items (an ASK) are closed after that.
+     */
+    public function isFinished(): bool
+    {
+        return $this->state->isFinished()
+            || ($this->opening->type === MessageType::CheckInRequest && $this->state === ItemState::Answered);
     }
 
     /**

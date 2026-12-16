@@ -109,6 +109,19 @@ it('shows the agents and what they hold, and sends a CHECK IN REQUEST', function
     expect(array_slice($types, 0, 2))->toBe(['CHECK IN', 'CHECK IN REQUEST']);
 });
 
+it('drops an answered CHECK IN REQUEST from Open, and explains that it is not closed', function () {
+    ($this->press)(KeyCode::Tab, KeyCode::Tab, 'k');
+    $request = collect($this->api->handle($this->claude, 'history', [])['events'])->firstWhere('type', 'CHECK IN REQUEST');
+
+    ($this->press)(KeyCode::BackTab, KeyCode::BackTab);
+    $this->screen->tick();
+    expect(($this->text)())->toContain($this->task['id'])->not->toContain('CHECK IN REQUEST');
+
+    $this->screen->showItem('local', $request['id']);
+    ($this->press)('c');
+    expect(($this->text)())->toContain('A CHECK IN REQUEST is not closed: it ends when the agent answers it.')->not->toContain('Confirm');
+});
+
 it('shows the history one day at a time', function () {
     ($this->press)(KeyCode::Tab, KeyCode::Tab, KeyCode::Tab);
 

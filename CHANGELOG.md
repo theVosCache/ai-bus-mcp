@@ -21,6 +21,9 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 - **A long thread in `aibus tui` scrolls**: ↑↓ a line, PgUp/PgDn a page, Home/End to the top or the end. The last
   line shows which lines you see.
 - **The install steps put `aibus` in `~/.bin`** instead of `/usr/local/bin`.
+- **An answered CHECK IN REQUEST is finished**, so it leaves the open items (Open tab, `item:list`). Ones already
+  answered are finished when the server starts (schema step 3). `c` in `aibus tui` on a CHECK IN REQUEST now says it
+  is not closed, instead of the refusal from the standard.
 
 ## [0.4.0] - 2026-12-15
 
