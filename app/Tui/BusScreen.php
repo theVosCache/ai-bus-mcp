@@ -64,6 +64,14 @@ final class BusScreen
     /** @var array<string, mixed>|null the item shown with its thread */
     private ?array $detail = null;
 
+    /** How many lines the thread is scrolled down. */
+    private int $detailScroll = 0;
+
+    /** The furthest the thread can scroll and the lines one page shows, both from the last draw. */
+    private int $detailMaxScroll = 0;
+
+    private int $detailPage = 1;
+
     /** The bus shown on its own screen (Enter on the Buses tab). */
     private ?BusView $busView = null;
 
@@ -204,6 +212,8 @@ final class BusScreen
         } elseif ($this->detail !== null) {
             if ($code === KeyCode::Esc || $char === 'q') {
                 $this->detail = null;
+            } elseif (in_array($code, [KeyCode::Up, KeyCode::Down, KeyCode::PageUp, KeyCode::PageDown, KeyCode::Home, KeyCode::End], true)) {
+                $this->scrollDetail($code);
             } elseif ($char === 'R') {
                 $this->resync();
             } else {
@@ -261,7 +271,7 @@ final class BusScreen
             return $this->busView->hint();
         }
         if ($this->detail !== null) {
-            return 'Esc: back   c: close   r: reply (FYI)   R: resync';
+            return 'Esc: back   ↑↓ PgUp PgDn Home End: scroll   c: close   r: reply (FYI)   R: resync';
         }
 
         return 'Tab: next tab   b: bus   ↑↓: select   R: resync   S: restart server   q: quit   '.match ($this->tab) {
@@ -418,6 +428,7 @@ final class BusScreen
 
     private function showDetail(string $bus, string $id): void
     {
+        $this->detailScroll = 0;
         try {
             $this->detail = $this->backend->call('message.get', ['bus' => $bus, 'id' => $id]);
         } catch (BusException|RuntimeException $exception) {
@@ -529,8 +540,43 @@ final class BusScreen
                 $lines[] = Line::fromString(' ');
             }
 
+            // Longer than the pane: show one page from the scroll position, with the position on the last line.
+            $height = max(1, $context->area->height);
+            if (count($lines) > $height) {
+                $height = max(1, $height - 1);
+                $this->detailMaxScroll = count($lines) - $height;
+                $this->detailScroll = min($this->detailScroll, $this->detailMaxScroll);
+                $total = count($lines);
+                $lines = array_slice($lines, $this->detailScroll, $height);
+                $from = $this->detailScroll + 1;
+                $to = $this->detailScroll + count($lines);
+                $more = $to < $total ? '  ↓ more' : '';
+                $lines[] = Line::fromSpans(Span::styled("lines {$from}–{$to} of {$total}{$more}", Theme::muted()));
+            } else {
+                $this->detailMaxScroll = 0;
+                $this->detailScroll = 0;
+            }
+            $this->detailPage = $height;
+
             $context->draw(ParagraphWidget::fromLines(...$lines), $context->area);
         }));
+    }
+
+    /**
+     * Scrolls the thread: a line with ↑↓, a page with PgUp and PgDn, to the top or the end with Home and End.
+     */
+    private function scrollDetail(KeyCode $code): void
+    {
+        $page = max(1, $this->detailPage - 1);
+        $this->detailScroll = match ($code) {
+            KeyCode::Up => $this->detailScroll - 1,
+            KeyCode::Down => $this->detailScroll + 1,
+            KeyCode::PageUp => $this->detailScroll - $page,
+            KeyCode::PageDown => $this->detailScroll + $page,
+            KeyCode::Home => 0,
+            default => $this->detailMaxScroll,
+        };
+        $this->detailScroll = max(0, min($this->detailScroll, $this->detailMaxScroll));
     }
 
     /**

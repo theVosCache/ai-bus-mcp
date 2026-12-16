@@ -293,6 +293,29 @@ it('keeps the bar on every line when a long line wraps', function () {
     }
 });
 
+it('scrolls a thread that is longer than the pane', function () {
+    $body = implode("\n", array_map(fn (int $n) => "Line number {$n} of the body.", range(1, 40)));
+    $long = $this->api->handle($this->claude, 'message.post', ['type' => 'ASK', 'project' => 'webshop-api', 'tldr' => 'A long question', 'body' => $body]);
+    $this->screen->tick();
+    $this->screen->showItem('local', $long['id']);
+
+    $first = renderWidget($this->screen->build(), 140, 30);
+    expect($first)->toContain('Line number 1 of')->not->toContain('Line number 40 of')->toContain('↓ more');
+
+    ($this->press)(...array_fill(0, 6, KeyCode::Down));
+    expect(renderWidget($this->screen->build(), 140, 30))->not->toContain('Line number 1 of')->toContain('lines 7–');
+
+    ($this->press)(KeyCode::End);
+    $end = renderWidget($this->screen->build(), 140, 30);
+    expect($end)->toContain('Line number 40 of')->not->toContain('↓ more');
+
+    ($this->press)(KeyCode::PageDown);
+    expect(renderWidget($this->screen->build(), 140, 30))->toBe($end);
+
+    ($this->press)(KeyCode::Home);
+    expect(renderWidget($this->screen->build(), 140, 30))->toBe($first);
+});
+
 it('prunes closed items from the History tab after y', function () {
     config(['aibus.retention_days' => 0]);
     $this->api->handle($this->claude, 'message.reply', ['id' => $this->task['id'], 'type' => 'CLOSED', 'tldr' => 'Not needed anymore']);

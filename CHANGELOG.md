@@ -16,6 +16,12 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 - **`aibus skill:install` writes a small skill** that points to the skill on the MCP server (or `aibus skill:show`),
   for AIs that don't load skills from MCP yet. Run it again to replace the full skill an earlier version wrote.
 
+### Fixed
+
+- **A long thread in `aibus tui` scrolls**: ↑↓ a line, PgUp/PgDn a page, Home/End to the top or the end. The last
+  line shows which lines you see.
+- **The install steps put `aibus` in `~/.bin`** instead of `/usr/local/bin`.
+
 ## [0.4.0] - 2026-12-15
 
 ### Changed
