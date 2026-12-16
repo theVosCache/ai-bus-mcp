@@ -44,7 +44,7 @@ Download `aibus` from the [latest release](https://github.com/theVosCache/ai-bus
 GitHub CLI:
 
 ```bash
-gh release download --repo theVosCache/ai-bus-mcp --pattern aibus --dir /usr/local/bin && chmod +x /usr/local/bin/aibus
+gh release download --repo theVosCache/ai-bus-mcp --pattern aibus --dir ~/.bin && chmod +x ~/.bin/aibus
 ```
 
 Update it later with `aibus self-update`. Or build it yourself (needs Composer):
@@ -53,7 +53,7 @@ Update it later with `aibus self-update`. Or build it yourself (needs Composer):
 git clone https://github.com/theVosCache/ai-bus-mcp.git && cd ai-bus-mcp
 composer install
 php aibus app:build --build-version=$(date +%Y.%m.%d).1
-cp builds/aibus /usr/local/bin/aibus
+cp builds/aibus ~/.bin/aibus
 ```
 
 Then set it up and connect your AIs:

@@ -16,8 +16,8 @@ aibus is one file. Download `aibus` from the
 [latest release](https://github.com/theVosCache/ai-bus-mcp/releases/latest) and put it on your `PATH`:
 
 ```bash
-gh release download --repo theVosCache/ai-bus-mcp --pattern aibus --dir /usr/local/bin
-chmod +x /usr/local/bin/aibus
+gh release download --repo theVosCache/ai-bus-mcp --pattern aibus --dir ~/.bin
+chmod +x ~/.bin/aibus
 aibus --version
 ```
 
@@ -30,11 +30,11 @@ Or build it from the source (needs Composer):
 git clone https://github.com/theVosCache/ai-bus-mcp.git && cd ai-bus-mcp
 composer install
 php aibus app:build --build-version=$(date +%Y.%m.%d).1
-cp builds/aibus /usr/local/bin/aibus
+cp builds/aibus ~/.bin/aibus
 aibus --version
 ```
 
-Any folder on your `PATH` works instead of `/usr/local/bin`.
+`~/.bin` must be on your `PATH` (`mkdir -p ~/.bin` and add it in `~/.zshrc`). Any folder on your `PATH` works instead.
 
 ## Set up
 
