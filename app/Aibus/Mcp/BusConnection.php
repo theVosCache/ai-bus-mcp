@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Aibus\Mcp;
 
 use App\Client\ServerClient;
-use App\Console\Kernel;
 use RuntimeException;
+use TheVosCache\McpSuite\Common\Setup\SetupGuard;
 
 /**
  * The MCP process's one connection to the aibus server, opened on the first bus tool call. Which AI it is comes from the
@@ -64,7 +64,7 @@ class BusConnection
 
     private function newClient(): ServerClient
     {
-        throw_unless(Kernel::isSetUp(), RuntimeException::class, 'aibus is not set up yet: ask your user to run `aibus setup`.');
+        throw_unless(resolve(SetupGuard::class)->isSetUp(), RuntimeException::class, 'aibus is not set up yet: ask your user to run `aibus setup`.');
 
         return new ServerClient(array_filter(['client' => 'mcp', 'name' => $this->clientName ?? 'mcp', 'ai' => $this->ai()], fn ($value) => $value !== null));
     }

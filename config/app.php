@@ -1,6 +1,7 @@
 <?php
 
 use App\Providers\AppServiceProvider;
+use TheVosCache\McpSuite\Common\CommonServiceProvider;
 
 return [
 
@@ -57,6 +58,8 @@ return [
 
     'providers' => [
         AppServiceProvider::class,
+        // Laravel Zero does not discover package providers: they are listed here.
+        CommonServiceProvider::class,
     ],
 
 ];

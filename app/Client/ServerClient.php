@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Client;
 
 use App\Aibus\Bus\BusException;
-use App\Console\Kernel;
 use App\Server\Server;
 use Phar;
 use RuntimeException;
+use TheVosCache\McpSuite\Common\Setup\SetupGuard;
 
 /**
  * A plain blocking client of the aibus server: one request, one answer, with a timeout. Starts the server when it is not
@@ -151,8 +151,9 @@ class ServerClient
         $stream = @stream_socket_client('unix://'.$path, $errno, $error, 2);
 
         if ($stream === false && $this->autostart) {
-            if (! Kernel::isSetUp()) {
-                throw new RuntimeException(Kernel::NOT_SET_UP);
+            $guard = resolve(SetupGuard::class);
+            if (! $guard->isSetUp()) {
+                throw new RuntimeException($guard->message());
             }
             self::startServer();
             $until = microtime(true) + 10;

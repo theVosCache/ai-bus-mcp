@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
-use App\Support\AtomicFile;
 use App\Support\Launchd;
 use LaravelZero\Framework\Commands\Command;
+use TheVosCache\McpSuite\Common\Support\AtomicFile;
 
 class ServiceInstallCommand extends Command
 {
@@ -24,7 +24,8 @@ class ServiceInstallCommand extends Command
 
         $path = Launchd::plistPath();
         $launchd->launchctl(['bootout', $launchd->domain().'/'.Launchd::LABEL]);
-        AtomicFile::write($path, Launchd::plist());
+        AtomicFile::ensureDirectory(dirname($path), 0755);
+        AtomicFile::write($path, Launchd::plist(), 0644);
 
         [$code, $output] = $launchd->launchctl(['bootstrap', $launchd->domain(), $path]);
         if ($code !== 0) {

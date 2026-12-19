@@ -103,7 +103,7 @@ return [
     */
 
     'remove' => [
-        // aibus has its own self-update (App\Commands\SelfUpdateCommand), safe to run in the PHAR it replaces.
+        // The common package's self-update replaces Laravel Zero's own.
         SelfUpdateCommand::class,
     ],
 

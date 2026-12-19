@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Aibus\Skill;
 
-use App\Support\AtomicFile;
 use Illuminate\Support\Facades\File;
 use RuntimeException;
+use TheVosCache\McpSuite\Common\Support\AtomicFile;
 
 /**
  * Writes the small aibus skill (a pointer to the full skill on the MCP server) where each AI reads skills (config
@@ -53,7 +53,9 @@ final readonly class SkillInstaller
             }
         }
 
-        AtomicFile::write($path, $contents);
+        // A skill is meant to be read (the package's default is private).
+        AtomicFile::ensureDirectory(dirname($path), 0755);
+        AtomicFile::write($path, $contents, 0644);
 
         return 'written';
     }
