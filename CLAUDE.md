@@ -14,7 +14,7 @@ remote is built as the first remote driver: `bus:add --remote=relay`, `bus:remot
 built yet: a Slack driver (5).
 
 On the shared packages since 2026-12-19 (branch `refactor/packages-layout`, the workspace's
-`docs/build_plan/aibus_packages/`, phases 0 to 3; the release 0.5.0 is phase 4): `thevoscache/mcp-suite-common`
+`docs/ai-bus-mcp/build_plan/aibus_packages/`, phases 0 to 3; the release 0.5.0 is phase 4): `thevoscache/mcp-suite-common`
 (home, setup, build, self-update, `AtomicFile`), `-service` (the server, its client, launchd) and `-tui` (the TUI).
 No copy of package code in `app/` (a test checks it). Something aibus needs that a package lacks goes into the
 package first.
