@@ -142,3 +142,11 @@ it('lists the grouped serve and service commands, and no serve or stop', functio
         ->and($names)->not->toContain('serve')
         ->and($names)->not->toContain('stop');
 });
+
+it('tries the automatic session.open again on the next call when it failed', function () {
+    $client = serverClient(['client' => 'mcp', 'name' => 'odd-client', 'ai' => 'Not An AI']);
+
+    expect(fn () => $client->call('inbox'))->toThrow(BusException::class, "'Not An AI' is not an AI name")
+        // Not "tell aibus who you are": the client opens its session again instead of going on without one.
+        ->and(fn () => $client->call('inbox'))->toThrow(BusException::class, "'Not An AI' is not an AI name");
+});

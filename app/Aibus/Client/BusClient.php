@@ -58,8 +58,9 @@ class BusClient
     {
         $this->hello = [...$this->hello, ...$this->guarded(fn (): array => $this->client->hello())];
         if ($this->ai !== null && ! $this->opened) {
-            $this->opened = true;
             $opened = $this->guarded(fn (): array => $this->client->call('session.open', ['ai' => $this->ai], 10));
+            // Only now: a failed session.open is tried again on the next call.
+            $this->opened = true;
             $this->remember('session.open', [], $opened);
             $this->hello = [...$this->hello, ...$opened];
         }

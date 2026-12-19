@@ -24,7 +24,8 @@ its `.env`, the database and the socket stay as they are.
   the old server, so the next command starts the new one.
 - **`aibus setup`, `self-update` and `serve:start` come from the packages.** `setup --no-restart` is gone: answer no
   to the restart question. With `AIBUS_HOME` set, the PHAR reads its `.env` from that folder too (before: always from
-  `~/.ai-bus`). Some messages say "service" where they said "server".
+  `~/.ai-bus`). An install that set `AIBUS_HOME` and has no `.env` there yet still reads `~/.ai-bus/.env`, so it
+  stays set up after the update; the next `aibus setup` writes the home its own `.env`. Some messages say "service" where they said "server".
 - **`aibus service:install` runs the PHAR with php**, so the launchd agent starts (launchd's PATH has no php). Its
   log is `aibus-service.log` in the home.
 - **`aibus tui` is built on the TUI package**, like the other tools' screens: Esc twice quits (as `q` does), Tab and
