@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
-use App\Tui\BusScreen;
-use App\Tui\ServerBackend;
-use App\Tui\TerminalRunner;
+use App\Aibus\Tui\AibusScreen;
+use App\Aibus\Tui\ServerBackend;
 use LaravelZero\Framework\Commands\Command;
 use RuntimeException;
+use TheVosCache\McpSuite\Tui\TerminalRunner;
+use TheVosCache\McpSuite\Tui\TimingLog;
 
 class TuiCommand extends Command
 {
@@ -25,18 +26,15 @@ class TuiCommand extends Command
         }
 
         try {
-            $screen = new BusScreen(new ServerBackend);
+            $backend = new ServerBackend;
         } catch (RuntimeException $exception) {
             $this->error($exception->getMessage());
 
             return self::FAILURE;
         }
 
-        (new TerminalRunner)->run(
-            fn () => $screen->build(),
-            fn (object $event) => $screen->handle($event),
-            fn () => $screen->tick(),
-        );
+        TimingLog::defaults('AIBUS', (string) config('aibus.home'));
+        AibusScreen::viewer($backend, TimingLog::fromEnvironment())->run(new TerminalRunner);
 
         return self::SUCCESS;
     }

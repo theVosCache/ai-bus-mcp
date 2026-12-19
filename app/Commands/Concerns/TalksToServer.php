@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Commands\Concerns;
 
-use App\Bus\BusException;
-use App\Client\ServerClient;
+use App\Aibus\Bus\BusException;
+use App\Aibus\Client\BusClient;
 use RuntimeException;
 
 /**
@@ -13,11 +13,11 @@ use RuntimeException;
  */
 trait TalksToServer
 {
-    private ?ServerClient $serverClient = null;
+    private ?BusClient $serverClient = null;
 
-    protected function server(): ServerClient
+    protected function server(): BusClient
     {
-        return $this->serverClient ??= new ServerClient(['client' => 'cli', 'name' => 'aibus '.$this->getName()]);
+        return $this->serverClient ??= new BusClient(['client' => 'cli', 'name' => 'aibus '.$this->getName()]);
     }
 
     /**

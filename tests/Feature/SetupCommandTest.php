@@ -1,17 +1,17 @@
 <?php
 
-use App\Server\Server;
+use App\Aibus\Server\AibusService;
 use Symfony\Component\Process\Process;
 
 beforeEach(function () {
-    config(['aibus.setup_executed' => false]);
     $this->home = useTemporaryHome().'/data';
-    config(['aibus.home' => $this->home, 'aibus.env_file' => test()->temporaryHome.'/.env']);
+    config(['aibus.home' => $this->home]);
     $this->env = test()->temporaryHome.'/.env';
+    app()->instance('mcp-suite-common.env_file', $this->env);
 });
 
 afterEach(function () {
-    if (file_exists(Server::socketPath())) {
+    if (file_exists(AibusService::socketFile())) {
         try {
             serverClient()->call('server.stop');
         } catch (Throwable) {
@@ -19,7 +19,7 @@ afterEach(function () {
     }
 });
 
-it('creates the data folder, asks the settings, saves them and starts the server with the database ready', function () {
+it('creates the home folder, asks the settings, saves them and starts the server with the database ready', function () {
     file_put_contents($this->env, "# my notes\nAIBUS_RATE_PER_HOUR=10\n# AIBUS_PERSON=\nOTHER=kept\n");
 
     $this->artisan('setup')
@@ -27,7 +27,7 @@ it('creates the data folder, asks the settings, saves them and starts the server
         ->expectsQuestion('At most this many posts an hour per agent per bus', '10')
         ->expectsQuestion('Remove closed items after this many days', '14')
         ->expectsQuestion('Sync buses on a remote every this many seconds', '20')
-        ->expectsOutputToContain("Created the data folder {$this->home}.")
+        ->expectsOutputToContain("Home folder: {$this->home}")
         ->expectsOutputToContain('the database is ready (schema step 3 of 3)')
         ->expectsOutputToContain('aibus is set up.')
         ->expectsOutputToContain('aibus skill:install')
@@ -52,7 +52,19 @@ it('takes the settings as options and restarts a running server', function () {
     expect(serverClient()->call('status')['pid'])->not->toBe($before)
         ->and(file_get_contents($this->env))->toContain('AIBUS_PERSON=anna');
 
-    $this->artisan('setup --person=anna --no-restart --no-interaction')->expectsOutputToContain('keeps the old settings')->assertExitCode(0);
+    $this->artisan('setup --person=anna --rate-per-hour=30 --retention-days=30 --remote-interval=15')
+        ->expectsConfirmation('The aibus server runs with the old settings. Restart it now? Agents reconnect by themselves.', 'no')
+        ->expectsOutputToContain('keeps the old settings')
+        ->assertExitCode(0);
+});
+
+it('keeps settings it does not ask when run again', function () {
+    file_put_contents($this->env, "AIBUS_PERSON=anna\nAIBUS_TIMEZONE=Europe/Amsterdam\n");
+
+    $this->artisan('setup --no-interaction')->assertExitCode(0);
+
+    expect(file_get_contents($this->env))->toContain("AIBUS_PERSON=anna\nAIBUS_TIMEZONE=Europe/Amsterdam\n")
+        ->and(file_get_contents($this->env))->toContain('AIBUS_SETUP_EXECUTED=true');
 });
 
 it('refuses a name that cannot be in an agent id, and saves nothing', function () {
@@ -96,5 +108,5 @@ it('tells an AI that aibus is not set up, on the MCP connection', function () {
     $process->run();
 
     expect($process->getOutput())->toContain('aibus is not set up yet: ask your user to run `aibus setup`.')
-        ->and(file_exists(Server::socketPath()))->toBeFalse();
+        ->and(file_exists(AibusService::socketFile()))->toBeFalse();
 });

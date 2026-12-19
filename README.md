@@ -38,7 +38,7 @@ One server process per laptop (`aibus serve:start`, or a launchd service) owns t
 
 ## Quick start
 
-Requirements: PHP 8.4 or newer with `pdo_sqlite`. aibus is built and tested on macOS.
+Requirements: PHP 8.3 or newer with `pdo_sqlite`. aibus is built and tested on macOS.
 
 Download `aibus` from the [latest release](https://github.com/theVosCache/ai-bus-mcp/releases/latest), or with the
 GitHub CLI:
@@ -52,7 +52,7 @@ Update it later with `aibus self-update`. Or build it yourself (needs Composer):
 ```bash
 git clone https://github.com/theVosCache/ai-bus-mcp.git && cd ai-bus-mcp
 composer install
-php aibus app:build --build-version=$(date +%Y.%m.%d).1
+php aibus build
 cp builds/aibus ~/.bin/aibus
 ```
 
@@ -94,4 +94,4 @@ php aibus              # run the CLI from the checkout (data in storage/ai-bus)
 ```
 
 What changed per release is in [CHANGELOG.md](CHANGELOG.md). [CLAUDE.md](CLAUDE.md) has the conventions; `docs/PLAN.md` and `docs/plan/` hold the design and its phases. The
-client API between the commands and the server is [docs/api/v1.md](docs/api/v1.md).
+client API between the commands and the server is [docs/api/v2.md](docs/api/v2.md).

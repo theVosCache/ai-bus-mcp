@@ -1,8 +1,8 @@
 <?php
 
-use App\Bus\Storage\Database;
-use App\Client\ServerClient;
-use App\Server\Server;
+use App\Aibus\Bus\Storage\Database;
+use App\Aibus\Client\BusClient;
+use App\Aibus\Server\AibusService;
 use Illuminate\Support\Facades\File;
 use PhpTui\Tui\Display\Area;
 use PhpTui\Tui\Display\Buffer;
@@ -67,7 +67,7 @@ function startServer(): Process
     $process->setTimeout(null);
     $process->start();
 
-    $socket = Server::socketPath();
+    $socket = AibusService::socketFile();
     $until = microtime(true) + 10;
     $reachable = fn () => is_resource($stream = @stream_socket_client('unix://'.$socket, $errno, $error, 1)) && fclose($stream);
     while (! $reachable() && microtime(true) < $until && $process->isRunning()) {
@@ -87,9 +87,9 @@ function startServer(): Process
  *
  * @param  array<string, mixed>  $identity
  */
-function serverClient(array $identity = ['client' => 'cli', 'name' => 'test']): ServerClient
+function serverClient(array $identity = ['client' => 'cli', 'name' => 'test']): BusClient
 {
-    return new ServerClient($identity, autostart: false);
+    return new BusClient($identity, autostart: false);
 }
 
 /**

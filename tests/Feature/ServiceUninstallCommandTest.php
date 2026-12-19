@@ -1,29 +1,23 @@
 <?php
 
-use App\Support\Launchd;
+declare(strict_types=1);
+
+use App\Aibus\Server\AibusService;
+use Tests\Support\FakeLaunchctl;
+use TheVosCache\McpSuite\Service\Launchd\Launchctl;
 
 beforeEach(function () {
     $home = useTemporaryHome();
     config(['aibus.user_home' => $home.'/user']);
-    $this->app->instance(Launchd::class, new class extends Launchd
-    {
-        public function supported(): bool
-        {
-            return true;
-        }
-
-        public function launchctl(array $arguments): array
-        {
-            return [0, ''];
-        }
-    });
+    $this->launchctl = new FakeLaunchctl;
+    $this->app->instance(Launchctl::class, $this->launchctl);
 });
 
 it('removes the service', function () {
     $this->artisan('service:install')->assertExitCode(0);
-    $this->artisan('service:uninstall')->expectsOutputToContain('Removed the launchd service')->assertExitCode(0);
 
-    expect(Launchd::plistPath())->not->toBeFile();
+    $this->artisan('service:uninstall')->expectsOutputToContain('launchd no longer runs the aibus service')->assertExitCode(0);
 
-    $this->artisan('service:uninstall')->expectsOutputToContain('was not installed')->assertExitCode(0);
+    expect(AibusService::launchAgentPlist())->not->toBeFile()
+        ->and(array_column($this->launchctl->calls, 0))->toContain('bootout');
 });

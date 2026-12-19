@@ -1,38 +1,23 @@
 <?php
 
+declare(strict_types=1);
+
+use App\Aibus\Aibus;
+use App\Aibus\Lifecycle\LegacyEnvironment;
 use App\Console\Kernel;
+use Illuminate\Contracts\Console\Kernel as KernelContract;
 use LaravelZero\Framework\Application;
-use LaravelZero\Framework\Providers\Build\Build as BuildProvider;
+use TheVosCache\McpSuite\Common\Home\PharEnvironment;
+use TheVosCache\McpSuite\Common\Home\ToolHome;
 
 $app = Application::configure(basePath: dirname(__DIR__))->create();
 
+// The built PHAR reads its .env from the home (~/.ai-bus, or AIBUS_HOME); a checkout reads its own. A custom home
+// without a .env yet reads the one aibus 0.4.0 kept in ~/.ai-bus (App\Aibus\Lifecycle\LegacyEnvironment).
+$home = PharEnvironment::apply($app, Aibus::tool());
+LegacyEnvironment::apply($app, $home, ToolHome::userHome(getenv()));
+
 // Commands run only after `aibus setup` succeeded (App\Console\Kernel).
-$app->singleton(Illuminate\Contracts\Console\Kernel::class, Kernel::class);
-
-// The built PHAR reads its .env from ~/.ai-bus (a checkout reads it from the project folder).
-if (Phar::running() !== '') {
-    $home = getenv('HOME') ?: getenv('USERPROFILE');
-    if ($home) {
-        $aibusHome = rtrim($home, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.'.ai-bus';
-
-        if (! is_dir($aibusHome)) {
-            mkdir($aibusHome, 0700, true);
-        }
-
-        $app->useEnvironmentPath($aibusHome);
-
-        $app->singleton(BuildProvider::class, static function () use ($aibusHome) {
-            return new class($aibusHome) extends BuildProvider
-            {
-                public function __construct(private string $aibusHome) {}
-
-                public function getDirectoryPath(): string
-                {
-                    return $this->aibusHome;
-                }
-            };
-        });
-    }
-}
+$app->singleton(KernelContract::class, Kernel::class);
 
 return $app;

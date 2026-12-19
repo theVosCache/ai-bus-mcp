@@ -11,22 +11,27 @@
     "type": "project",
     "license": "proprietary",
     "require": {
-        "php": "^8.4.1",
+        "php": "^8.3",
         "illuminate/database": "^13.0",
         "laravel-zero/foundation": "^13.23",
         "laravel-zero/framework": "^13.0",
-        "laravel-zero/phar-updater": "^1.4",
         "laravel/mcp": "^1.4",
         "php-tui/php-tui": "^0.2.1",
         "react/event-loop": "^1.6",
         "react/http": "^1.11",
-        "react/socket": "^1.17"
+        "react/socket": "^1.17",
+        "thevoscache/mcp-suite-common": "^0.2",
+        "thevoscache/mcp-suite-service": "^0.2",
+        "thevoscache/mcp-suite-tui": "^0.3"
     },
     "require-dev": {
+        "driftingly/rector-laravel": "^2.0",
         "fakerphp/faker": "^1.23",
+        "larastan/larastan": "^3.0",
         "laravel/pint": "^1.30.4",
         "mockery/mockery": "^1.6.12",
-        "pestphp/pest": "^4.7.8 || ^5.0.3"
+        "pestphp/pest": "^4.7.8 || ^5.0.3",
+        "rector/rector": "^2.0"
     },
     "autoload": {
         "psr-4": {
@@ -46,11 +51,42 @@
         "optimize-autoloader": true,
         "allow-plugins": {
             "pestphp/pest-plugin": true
+        },
+        "platform": {
+            "php": "8.3.0"
         }
     },
     "minimum-stability": "dev",
     "prefer-stable": true,
     "bin": [
         "aibus"
+    ],
+    "scripts": {
+        "lint": "pint --test",
+        "fix": "pint",
+        "analyse": "phpstan analyse --memory-limit=2G",
+        "refactor": "rector --dry-run",
+        "check": [
+            "@lint",
+            "@analyse",
+            "@refactor"
+        ],
+        "test": [
+            "@php vendor/bin/pest"
+        ]
+    },
+    "repositories": [
+        {
+            "type": "vcs",
+            "url": "https://github.com/theVosCache/mcp-suite-package-common.git"
+        },
+        {
+            "type": "vcs",
+            "url": "https://github.com/theVosCache/mcp-suite-package-service.git"
+        },
+        {
+            "type": "vcs",
+            "url": "https://github.com/theVosCache/mcp-suite-package-tui.git"
+        }
     ]
 }

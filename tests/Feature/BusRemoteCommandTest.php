@@ -1,6 +1,6 @@
 <?php
 
-use App\Remote\ConnectLine;
+use App\Aibus\Remote\ConnectLine;
 
 beforeEach(function () {
     useTemporaryHome();

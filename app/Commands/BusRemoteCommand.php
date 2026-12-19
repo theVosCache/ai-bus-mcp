@@ -28,8 +28,8 @@ class BusRemoteCommand extends Command
         $changes = $this->givenSettings();
 
         if ((string) $this->option('connect') !== '') {
-            $bus = collect($this->request('bus.list')['buses'] ?? [])->firstWhere('name', $name);
-            $driver = collect($this->request('remote.drivers')['drivers'] ?? [])->firstWhere('name', $bus['remote'] ?? null);
+            $bus = collect((array) ($this->request('bus.list')['buses'] ?? []))->firstWhere('name', $name);
+            $driver = collect((array) ($this->request('remote.drivers')['drivers'] ?? []))->firstWhere('name', $bus['remote'] ?? null);
             if ($driver === null) {
                 $this->error("'{$name}' is not a bus on a remote.");
 
@@ -44,13 +44,14 @@ class BusRemoteCommand extends Command
 
         if ($this->option('change') !== []) {
             $drivers = $this->request('remote.drivers');
-            $bus = collect($this->request('bus.list')['buses'] ?? [])->firstWhere('name', $name);
-            $driver = collect($drivers['drivers'] ?? [])->firstWhere('name', $bus['remote'] ?? null);
+            $bus = collect((array) ($this->request('bus.list')['buses'] ?? []))->firstWhere('name', $name);
+            $driver = collect((array) ($drivers['drivers'] ?? []))->firstWhere('name', $bus['remote'] ?? null);
             if ($driver === null) {
                 $this->error("'{$name}' is not a bus on a remote.");
 
                 return self::FAILURE;
             }
+            /** @var list<array{key: string, label?: string, description: string, required: bool, secret: bool}> $wanted */
             $wanted = array_values(array_filter($driver['settings'], fn ($setting) => in_array($setting['key'], (array) $this->option('change'), true)));
             $changes = $this->askSettings(array_map(fn ($setting) => [...$setting, 'required' => true], $wanted), $changes, true);
             if ($changes === null) {

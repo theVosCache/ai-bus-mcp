@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
-use App\Standard\V1\AgentId;
-use App\Standard\V1\Message;
-use App\Standard\V1\MessageId;
-use App\Standard\V1\MessageType;
-use App\Standard\V1\Ref;
+use App\Aibus\Standard\V1\AgentId;
+use App\Aibus\Standard\V1\Message;
+use App\Aibus\Standard\V1\MessageId;
+use App\Aibus\Standard\V1\MessageType;
+use App\Aibus\Standard\V1\Ref;
 
 /**
  * Made-up messages that follow standard v1, one per type (never copied from a real channel).

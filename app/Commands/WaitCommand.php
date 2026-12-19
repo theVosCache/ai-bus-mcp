@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
-use App\Bus\BusException;
-use App\Client\ServerClient;
+use App\Aibus\Bus\BusException;
+use App\Aibus\Client\BusClient;
 use LaravelZero\Framework\Commands\Command;
 use RuntimeException;
 
@@ -21,7 +21,7 @@ class WaitCommand extends Command
         $timeout = max(1, min(3600, (int) $this->option('timeout')));
 
         try {
-            $result = (new ServerClient(['client' => 'wait', 'name' => 'aibus wait']))
+            $result = (new BusClient(['client' => 'wait', 'name' => 'aibus wait']))
                 ->call('wait', ['session' => $session, 'timeout' => $timeout], $timeout + 30);
         } catch (BusException|RuntimeException $exception) {
             $this->line('aibus: '.$exception->getMessage());

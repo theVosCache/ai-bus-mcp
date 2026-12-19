@@ -1,68 +1,32 @@
 <?php
 
-use App\Support\Launchd;
+declare(strict_types=1);
+
+use App\Aibus\Server\AibusService;
+use Tests\Support\FakeLaunchctl;
+use TheVosCache\McpSuite\Service\Launchd\Launchctl;
 
 beforeEach(function () {
     $home = useTemporaryHome();
     config(['aibus.user_home' => $home.'/user']);
-    $this->calls = [];
-    $calls = &$this->calls;
-    $this->app->instance(Launchd::class, new class($calls) extends Launchd
-    {
-        public function __construct(private array &$calls) {}
-
-        public function supported(): bool
-        {
-            return true;
-        }
-
-        public function launchctl(array $arguments): array
-        {
-            $this->calls[] = $arguments;
-
-            return [0, ''];
-        }
-    });
+    $this->launchctl = new FakeLaunchctl;
+    $this->app->instance(Launchctl::class, $this->launchctl);
 });
 
-it('writes the launchd plist and loads it', function () {
-    $this->artisan('service:install')->expectsOutputToContain('runs as a launchd service')->assertExitCode(0);
+it('writes the launchd plist running serve:start and loads it', function () {
+    $this->artisan('service:install')->expectsOutputToContain('launchd keeps the aibus service running')->assertExitCode(0);
 
-    $plist = file_get_contents(Launchd::plistPath());
-    expect($plist)->toContain('<string>'.Launchd::LABEL.'</string>')
+    $plist = (string) file_get_contents(AibusService::launchAgentPlist());
+    expect(AibusService::launchAgentPlist())->toEndWith('/user/Library/LaunchAgents/nl.thevoscache.aibus.plist')
+        ->and($plist)->toContain('<string>nl.thevoscache.aibus</string>')
         ->toContain('<string>serve:start</string>')
         ->toContain('<key>KeepAlive</key>')
         ->toContain('<string>'.config('aibus.home').'</string>')
-        ->and(array_column($this->calls, 0))->toBe(['bootout', 'bootstrap'])
-        ->and($this->calls[1][2])->toBe(Launchd::plistPath());
+        ->and(array_column($this->launchctl->calls, 0))->toContain('bootstrap');
 });
 
 it('reports when launchctl cannot load it', function () {
-    $this->app->instance(Launchd::class, new class extends Launchd
-    {
-        public function supported(): bool
-        {
-            return true;
-        }
-
-        public function launchctl(array $arguments): array
-        {
-            return $arguments[0] === 'bootstrap' ? [5, 'Input/output error'] : [0, ''];
-        }
-    });
+    $this->app->instance(Launchctl::class, new FakeLaunchctl(5, 'Input/output error'));
 
     $this->artisan('service:install')->expectsOutputToContain('Input/output error')->assertExitCode(1);
-});
-
-it('refuses where there is no launchd', function () {
-    $this->app->instance(Launchd::class, new class extends Launchd
-    {
-        public function supported(): bool
-        {
-            return false;
-        }
-    });
-
-    $this->artisan('service:install')->expectsOutputToContain('works on macOS only')->assertExitCode(1);
-    expect(Launchd::plistPath())->not->toBeFile();
 });

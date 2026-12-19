@@ -1,8 +1,7 @@
 <?php
 
-use App\Bus\BusException;
-use App\Server\Server;
-use App\Support\Launchd;
+use App\Aibus\Bus\BusException;
+use App\Aibus\Server\AibusService;
 
 beforeEach(function () {
     $home = useTemporaryHome();
@@ -16,7 +15,7 @@ it('stops the running server', function () {
 
     $process->wait();
     expect($process->isRunning())->toBeFalse()
-        ->and(Server::socketPath())->not->toBeFile();
+        ->and(AibusService::socketFile())->not->toBeFile();
 });
 
 it('says so when no server runs', function () {
@@ -25,8 +24,9 @@ it('says so when no server runs', function () {
 
 it('points to service:uninstall when the launchd service keeps it running', function () {
     startServer();
-    mkdir(dirname(Launchd::plistPath()), 0755, true);
-    file_put_contents(Launchd::plistPath(), Launchd::plist());
+    config(['aibus.user_home' => test()->temporaryHome.'/user']);
+    mkdir(dirname(AibusService::launchAgentPlist()), 0755, true);
+    file_put_contents(AibusService::launchAgentPlist(), '<plist/>');
 
     $this->artisan('serve:stop')->expectsOutputToContain('aibus service:uninstall')->assertExitCode(1);
 

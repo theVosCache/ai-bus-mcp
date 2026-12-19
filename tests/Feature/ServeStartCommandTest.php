@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use App\Bus\BusException;
-use App\Server\Server;
+use App\Aibus\Bus\BusException;
+use App\Aibus\Server\AibusService;
 use Symfony\Component\Process\Process;
 
 beforeEach(function () {
@@ -13,7 +13,7 @@ beforeEach(function () {
 it('serves the API on a socket only this user can use', function () {
     startServer();
 
-    expect(fileperms(Server::socketPath()) & 0077)->toBe(0)
+    expect(fileperms(AibusService::socketFile()) & 0077)->toBe(0)
         ->and(substr(sprintf('%o', fileperms(config('aibus.home').'/aibus.sqlite')), -4))->toBe('0600')
         ->and(serverClient()->call('bus.list')['buses'][0]['name'])->toBe('local')
         ->and(config('aibus.home').'/standard/v1/README.md')->toBeFile();
@@ -30,7 +30,7 @@ it('refuses a second server for the same home folder', function () {
 });
 
 it('starts when a stale socket file is left from a crash', function () {
-    touch(Server::socketPath());
+    touch(AibusService::socketFile());
 
     startServer();
 

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
+use App\Aibus\Remote\ConnectLine;
 use App\Commands\Concerns\AsksRemoteSettings;
 use App\Commands\Concerns\TalksToServer;
-use App\Remote\ConnectLine;
 use InvalidArgumentException;
 use LaravelZero\Framework\Commands\Command;
 
@@ -53,7 +53,7 @@ class BusAddCommand extends Command
         }
 
         $drivers = $this->request('remote.drivers');
-        $wanted = collect($drivers['drivers'] ?? [])->firstWhere('name', $driver);
+        $wanted = collect((array) ($drivers['drivers'] ?? []))->firstWhere('name', $driver);
         if ($wanted === null) {
             $this->error("'{$driver}' is not a remote driver. Drivers: ".implode(', ', array_column($drivers['drivers'] ?? [], 'name')).'.');
 

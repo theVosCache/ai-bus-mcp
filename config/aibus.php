@@ -1,6 +1,6 @@
 <?php
 
-use App\Remote\Drivers\Relay\RelayDriver;
+use App\Aibus\RemoteDrivers\Relay\RelayDriver;
 
 $home = getenv('HOME') ?: getenv('USERPROFILE');
 $userHome = $home ? rtrim($home, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.'.ai-bus' : storage_path('ai-bus');
@@ -9,20 +9,9 @@ return [
 
     /*
      * Where the bus keeps its data. The built PHAR uses $HOME/.ai-bus; a plain `php aibus` checkout keeps its data
-     * in storage/ai-bus. AIBUS_HOME overrides both.
+     * in storage/ai-bus. AIBUS_HOME overrides both. The packages get it as their HomeFolder (AppServiceProvider).
      */
     'home' => env('AIBUS_HOME', Phar::running() !== '' ? $userHome : storage_path('ai-bus')),
-
-    /*
-     * Set to true by `aibus setup` when it succeeded. Until then only setup and help run, and no server starts.
-     */
-    'setup_executed' => (bool) env('AIBUS_SETUP_EXECUTED', false),
-
-    /*
-     * The .env file `aibus setup` writes: the one aibus reads (~/.ai-bus/.env for the PHAR, the project's .env in a
-     * checkout). Tests point it elsewhere.
-     */
-    'env_file' => null,
 
     /*
      * The person whose agents these are: the <user> in claude@<user>. Lowercase.
@@ -35,7 +24,7 @@ return [
     'rate_per_hour' => (int) env('AIBUS_RATE_PER_HOUR', 30),
 
     /*
-     * The kinds of remote a bus can live on: name => a class implementing App\Remote\RemoteDriver. A bus has at most
+     * The kinds of remote a bus can live on: name => a class implementing App\Aibus\RemoteDrivers\RemoteDriver. A bus has at most
      * one remote (aibus bus:add <bus> --remote=<driver>). Add a driver here to support another kind of remote.
      */
     'remote_drivers' => [

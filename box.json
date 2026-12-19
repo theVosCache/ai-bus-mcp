@@ -4,8 +4,7 @@
         "app",
         "bootstrap",
         "config",
-        "resources",
-        "vendor"
+        "resources"
     ],
     "files": [
         "composer.json",
@@ -16,5 +15,11 @@
     "compactors": [
         "KevinGH\\Box\\Compactor\\Php",
         "KevinGH\\Box\\Compactor\\Json"
+    ],
+    "exclude-dev-files": true,
+    "finder": [
+        {
+            "in": "vendor"
+        }
     ]
 }
