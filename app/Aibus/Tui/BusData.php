@@ -1,0 +1,306 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Aibus\Tui;
+
+use App\Aibus\Bus\BusException;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Date;
+use RuntimeException;
+use TheVosCache\McpSuite\Tui\StatusMessage;
+use Throwable;
+
+/**
+ * What the tabs of `aibus tui` show, loaded from the service: the buses, the open and closed items, the agents and
+ * the history of one day, for the bus shown (or all of them). It loads everything again on every event the service
+ * pushes; it never polls. Every change the screen makes goes through act(), which says how it went in the status
+ * line.
+ */
+final class BusData
+{
+    /** The states of an item that is finished (standard v1). */
+    private const array FINISHED = ['done', 'cancelled', 'closed', 'merged'];
+
+    /** The bus shown, or null for all buses. */
+    public ?string $bus = null;
+
+    /** The day the History tab shows: 0 is today, 1 yesterday, and so on. */
+    public int $daysBack = 0;
+
+    /** @var list<array<string, mixed>> */
+    public array $buses = [];
+
+    /** @var list<array<string, mixed>> */
+    public array $items = [];
+
+    /** @var list<array<string, mixed>> */
+    public array $closed = [];
+
+    /** @var list<array<string, mixed>> */
+    public array $agents = [];
+
+    /** @var list<array<string, mixed>> */
+    public array $history = [];
+
+    /** When everything was last loaded from the service; null until that worked once. */
+    public ?Carbon $syncedAt = null;
+
+    /** Raised every time something was loaded again, so a tab knows to redraw (and an open view loads again). */
+    public int $version = 0;
+
+    public function __construct(public readonly Backend $backend, public readonly StatusMessage $message = new StatusMessage)
+    {
+        $this->refresh();
+    }
+
+    /**
+     * Reads the events the service pushed; when there were any, everything is loaded again.
+     *
+     * @return bool whether something was loaded again
+     */
+    public function tick(): bool
+    {
+        if ($this->backend->events() === []) {
+            return false;
+        }
+        $this->refresh();
+
+        return true;
+    }
+
+    /**
+     * Load everything again from the service.
+     */
+    public function refresh(): void
+    {
+        try {
+            $status = $this->backend->call('status');
+            $this->buses = array_values($status['buses']);
+            if ($this->bus !== null && ! in_array($this->bus, array_column($this->buses, 'name'), true)) {
+                $this->bus = null;
+            }
+
+            $names = $this->bus === null ? array_column($this->buses, 'name') : [$this->bus];
+            $items = [];
+            $closed = [];
+            $held = [];
+            $waiting = [];
+            foreach ($names as $name) {
+                foreach ($this->backend->call('message.list', ['bus' => $name])['items'] as $item) {
+                    $items[] = $item;
+                    if ($item['holder'] !== null) {
+                        $held[$item['holder']][] = "{$name}/{$item['id']}";
+                    }
+                    if ($item['addressed_to'] !== null && $item['state'] === 'open' && $item['type'] !== 'CHECK IN REQUEST') {
+                        $waiting[$item['addressed_to']][] = "{$name}/{$item['id']}";
+                    }
+                }
+            }
+            foreach ($names as $name) {
+                foreach ($this->backend->call('message.list', ['bus' => $name, 'all' => true])['items'] as $item) {
+                    if (in_array($item['state'], self::FINISHED, true)) {
+                        $closed[] = $item;
+                    }
+                }
+            }
+            usort($closed, fn ($a, $b) => $b['updated_at'] <=> $a['updated_at']);
+            usort($items, fn ($a, $b) => [$this->stateOrder($a['state']), $b['updated_at']] <=> [$this->stateOrder($b['state']), $a['updated_at']]);
+
+            $this->items = $items;
+            $this->closed = $closed;
+            $this->agents = $this->agentRows($status, $held, $waiting, $names);
+            $this->history = $this->historyOfDay($this->backend->call('history', array_filter(['bus' => $this->bus, 'limit' => 1000]))['events']);
+            $this->syncedAt = now();
+        } catch (BusException|RuntimeException $exception) {
+            $this->message->set($exception->getMessage(), true);
+        }
+        $this->version++;
+    }
+
+    /**
+     * A change through the service; its refusal goes to the status line. Everything is loaded again after it.
+     *
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>|null null after a refusal
+     */
+    public function act(string $method, array $params, string $done): ?array
+    {
+        try {
+            $answer = $this->backend->call($method, $params);
+            $this->message->set($done);
+        } catch (BusException|RuntimeException $exception) {
+            $this->message->set($exception->getMessage(), true);
+            $answer = null;
+        }
+        $this->refresh();
+
+        return $answer;
+    }
+
+    /**
+     * One item with its thread, or null (the status line says why).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function item(string $bus, string $id): ?array
+    {
+        try {
+            return $this->backend->call('message.get', ['bus' => $bus, 'id' => $id]);
+        } catch (BusException|RuntimeException $exception) {
+            $this->message->set($exception->getMessage(), true);
+
+            return null;
+        }
+    }
+
+    /**
+     * All buses → each bus → all buses.
+     */
+    public function nextBus(): void
+    {
+        $names = [null, ...array_column($this->buses, 'name')];
+        $index = array_search($this->bus, $names, true);
+        $this->bus = $names[((int) $index + 1) % count($names)];
+        $this->refresh();
+    }
+
+    /**
+     * Syncs the remotes and loads everything again now (the screen also does this on every event the service sends).
+     */
+    public function resync(): void
+    {
+        $before = $this->syncedAt;
+        try {
+            $this->backend->call('bus.sync');
+        } catch (Throwable) {
+            // The screen shows the remotes' errors on the Buses tab.
+        }
+        $this->refresh();
+        if ($this->syncedAt !== $before) {
+            $this->message->set('Synced with the server.');
+        }
+    }
+
+    public function restartServer(): void
+    {
+        try {
+            $this->backend->restartServer();
+            $this->message->set('Restarted the aibus server.');
+        } catch (BusException|RuntimeException $exception) {
+            $this->message->set($exception->getMessage(), true);
+        }
+        $this->refresh();
+    }
+
+    public function changeDay(int $step): void
+    {
+        $this->daysBack = max(0, $this->daysBack + $step);
+        $this->refresh();
+    }
+
+    /**
+     * How many closed items are older than the days; null after a refusal.
+     */
+    public function prunable(int $days): ?int
+    {
+        try {
+            return (int) $this->backend->call('prune', ['days' => $days, 'dry_run' => true])['count'];
+        } catch (BusException|RuntimeException $exception) {
+            $this->message->set($exception->getMessage(), true);
+
+            return null;
+        }
+    }
+
+    public function prune(int $days): void
+    {
+        try {
+            $count = (int) $this->backend->call('prune', ['days' => $days])['count'];
+            $this->message->set('Removed '.($count === 1 ? '1 closed item' : "{$count} closed items").'.');
+        } catch (BusException|RuntimeException $exception) {
+            $this->message->set($exception->getMessage(), true);
+        }
+        $this->refresh();
+    }
+
+    /**
+     * The screen's title: aibus and the bus shown.
+     */
+    public function title(): string
+    {
+        return 'aibus · '.($this->bus ?? 'all buses');
+    }
+
+    /**
+     * Right of the tab bar: when it last synced with the service.
+     */
+    public function syncLine(): string
+    {
+        return ($this->syncedAt !== null
+            ? 'Last synced '.$this->syncedAt->copy()->setTimezone(date_default_timezone_get())->format('H:i:s')
+            : 'Not synced yet').' · R: resync';
+    }
+
+    public static function age(string $time): string
+    {
+        $minutes = (int) Date::parse($time)->diffInMinutes(now(), true);
+
+        return match (true) {
+            $minutes < 60 => "{$minutes}m",
+            $minutes < 1440 => intdiv($minutes, 60).'h',
+            default => intdiv($minutes, 1440).'d',
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $status
+     * @param  array<string, list<string>>  $held
+     * @param  array<string, list<string>>  $waiting
+     * @param  list<string>  $buses
+     * @return list<array<string, mixed>>
+     */
+    private function agentRows(array $status, array $held, array $waiting, array $buses): array
+    {
+        $sessions = [];
+        foreach ($status['sessions'] as $session) {
+            foreach ($session['watching'] as $bus) {
+                $sessions["{$session['agent']}|{$bus}"] = $session['id'];
+            }
+        }
+
+        $rows = [];
+        foreach ($status['watchers'] as $watcher) {
+            if (! in_array($watcher['bus'], $buses, true)) {
+                continue;
+            }
+            $rows[] = [
+                'agent' => $watcher['agent'],
+                'bus' => $watcher['bus'],
+                'session' => $sessions["{$watcher['agent']}|{$watcher['bus']}"] ?? null,
+                'last_seen' => $watcher['last_seen_at'] !== null ? self::age(Date::parse($watcher['last_seen_at'])->toIso8601String()).' ago' : '',
+                'holds' => $held[$watcher['agent']] ?? [],
+                'waiting' => $waiting[$watcher['agent']] ?? [],
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $events
+     * @return list<array<string, mixed>>
+     */
+    private function historyOfDay(array $events): array
+    {
+        $zone = date_default_timezone_get();
+        $day = now()->setTimezone($zone)->subDays($this->daysBack)->format('Y-m-d');
+
+        return array_values(array_filter($events, fn (array $event) => Date::parse($event['created_at'])->setTimezone($zone)->format('Y-m-d') === $day));
+    }
+
+    private function stateOrder(string $state): int
+    {
+        return ['claimed' => 0, 'open' => 1, 'answered' => 2][$state] ?? 3;
+    }
+}

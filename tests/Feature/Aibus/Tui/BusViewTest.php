@@ -5,7 +5,7 @@ declare(strict_types=1);
 use App\Aibus\Bus\BusRegistry;
 use App\Aibus\Remote\ConnectLine;
 use App\Aibus\Remote\RemoteSync;
-use App\Aibus\Tui\BusScreen;
+use App\Aibus\Tui\AibusScreen;
 use PhpTui\Term\Event\CharKeyEvent;
 use PhpTui\Term\Event\CodedKeyEvent;
 use PhpTui\Term\KeyCode;
@@ -24,7 +24,7 @@ beforeEach(function () {
     $this->backend->call('bus.add', ['name' => 'team', 'remote' => 'relay', 'settings' => ['url' => 'https://relay.example.com', 'token' => 'first-token-1111']]);
     $this->backend->call('bus.add', ['name' => 'ops']);
 
-    $this->screen = new BusScreen($this->backend);
+    $this->screen = new AibusScreen($this->backend);
     $this->press = function (string|KeyCode ...$keys) {
         foreach ($keys as $key) {
             $this->screen->handle($key instanceof KeyCode ? CodedKeyEvent::new($key) : CharKeyEvent::new($key));

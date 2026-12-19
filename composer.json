@@ -21,7 +21,8 @@
         "react/http": "^1.11",
         "react/socket": "^1.17",
         "thevoscache/mcp-suite-common": "^0.2",
-        "thevoscache/mcp-suite-service": "^0.2"
+        "thevoscache/mcp-suite-service": "^0.2",
+        "thevoscache/mcp-suite-tui": "^0.3"
     },
     "require-dev": {
         "driftingly/rector-laravel": "^2.0",

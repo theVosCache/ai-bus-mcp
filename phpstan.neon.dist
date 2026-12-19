@@ -5,8 +5,3 @@ parameters:
     level: 8
     paths:
         - app
-    # Copies that the packages replace on this branch (refactor/packages-layout); each line goes with its file.
-    excludePaths:
-        - app/Aibus/Tui/BusScreen.php       # phase 3: TabbedViewer
-        - app/Aibus/Tui/BusView.php         # phase 3: TabbedViewer
-        - app/Aibus/Tui/TerminalRunner.php  # phase 3: the TUI package

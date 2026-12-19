@@ -10,9 +10,8 @@ use App\Aibus\Standard\V1\Message;
 use App\Aibus\Standard\V1\MessageFormat;
 use App\Aibus\Standard\V1\MessageId;
 use App\Aibus\Standard\V1\MessageType;
+use App\Aibus\Tui\AibusScreen;
 use App\Aibus\Tui\Backend;
-use App\Aibus\Tui\BusScreen;
-use App\Aibus\Tui\TickResult;
 use PhpTui\Term\Event\CharKeyEvent;
 use PhpTui\Term\Event\CodedKeyEvent;
 use PhpTui\Term\KeyCode;
@@ -20,6 +19,7 @@ use PhpTui\Term\KeyModifiers;
 use Tests\Support\ApiBackend;
 use Tests\Support\FakeRelay;
 use Tests\Support\InProcessApi;
+use TheVosCache\McpSuite\Tui\TickResult;
 
 beforeEach(function () {
     useBusDatabase();
@@ -31,7 +31,7 @@ beforeEach(function () {
     $this->api->handle($this->codex, 'watch', ['bus' => 'local']);
     $this->task = $this->api->handle($this->claude, 'message.post', ['type' => 'TASK', 'project' => 'webshop-api', 'tldr' => 'Add a health check', 'body' => 'Add GET /health.', 'to' => 'codex@matthijs']);
 
-    $this->screen = new BusScreen(new ApiBackend($this->api));
+    $this->screen = new AibusScreen(new ApiBackend($this->api));
     $this->press = function (string|KeyCode ...$keys) {
         foreach ($keys as $key) {
             $this->screen->handle($key instanceof KeyCode ? CodedKeyEvent::new($key) : CharKeyEvent::new($key));
@@ -120,11 +120,11 @@ it('shows the history one day at a time', function () {
     expect(($this->text)())->toContain('History')->toContain('JOINED')->toContain('🤖 TASK - webshop-api');
 
     ($this->press)(KeyCode::Left);
-    expect($this->screen->daysBack)->toBe(1)
+    expect($this->screen->data->daysBack)->toBe(1)
         ->and(($this->text)())->toContain('Nothing happened yet.');
 
     ($this->press)(KeyCode::Right, KeyCode::Right);
-    expect($this->screen->daysBack)->toBe(0);
+    expect($this->screen->data->daysBack)->toBe(0);
 });
 
 it('shows two sessions of one AI on different buses, and what waits for an agent', function () {
@@ -160,7 +160,7 @@ it('picks a bus with b', function () {
 
     ($this->press)('b', 'b');
 
-    expect($this->screen->bus)->toBe('second')
+    expect($this->screen->data->bus)->toBe('second')
         ->and(($this->text)())->toContain('aibus · second')->toContain('Nothing open.');
 });
 
@@ -179,11 +179,12 @@ it('shows when it last synced with the server', function () {
     $this->travelTo(now()->setTime(14, 2, 31));
     $this->screen->refresh();
 
-    $tabRow = collect(explode("\n", ($this->text)()))->first(fn (string $line) => str_contains($line, 'Agents'));
+    // On the tab bar's top border, at the right, after the title.
+    $titleRow = collect(explode("\n", ($this->text)()))->first(fn (string $line) => str_contains($line, 'aibus · all buses'));
 
-    expect($tabRow)->toContain('Last synced '.now()->setTimezone(date_default_timezone_get())->format('H:i:s'))
+    expect($titleRow)->toContain('Last synced '.now()->setTimezone(date_default_timezone_get())->format('H:i:s'))
         ->toContain('R: resync')
-        ->and(strpos($tabRow, 'Last synced'))->toBeGreaterThan(strpos($tabRow, 'Buses'));
+        ->and(strpos($titleRow, 'Last synced'))->toBeGreaterThan(strpos($titleRow, 'aibus · all buses'));
 });
 
 it('syncs again on R and says so', function () {
@@ -202,7 +203,7 @@ it('keeps the last good sync time when the server cannot be reached', function (
     $this->screen->refresh();
     $synced = now()->setTimezone(date_default_timezone_get())->format('H:i:s');
 
-    $broken = new BusScreen(new class implements Backend
+    $broken = new AibusScreen(new class implements Backend
     {
         public function call(string $method, array $params = []): array
         {
@@ -243,7 +244,7 @@ it('shows a thread as separate messages: who and when on top, an empty line betw
 
 it('restarts the server on S after y', function () {
     $backend = new ApiBackend($this->api);
-    $screen = new BusScreen($backend);
+    $screen = new AibusScreen($backend);
 
     $screen->handle(CharKeyEvent::new('S'));
     expect(renderWidget($screen->build()))->toContain('Restart the aibus server?');
@@ -277,7 +278,7 @@ it('shows the closed items on the Closed tab, next to Open, and their threads', 
 });
 
 it('has the tabs in the order Open, Closed, Agents, History, Buses', function () {
-    expect(BusScreen::TABS)->toBe(['Open', 'Closed', 'Agents', 'History', 'Buses']);
+    expect(AibusScreen::TABS)->toBe(['Open', 'Closed', 'Agents', 'History', 'Buses']);
 });
 
 it('keeps the bar on every line when a long line wraps', function () {
@@ -301,14 +302,14 @@ it('scrolls a thread that is longer than the pane', function () {
     $this->screen->showItem('local', $long['id']);
 
     $first = renderWidget($this->screen->build(), 140, 30);
-    expect($first)->toContain('Line number 1 of')->not->toContain('Line number 40 of')->toContain('↓ more');
+    expect($first)->toContain('Line number 1 of')->not->toContain('Line number 40 of')->toContain('▼');
 
     ($this->press)(...array_fill(0, 6, KeyCode::Down));
-    expect(renderWidget($this->screen->build(), 140, 30))->not->toContain('Line number 1 of')->toContain('lines 7–');
+    expect(renderWidget($this->screen->build(), 140, 30))->not->toContain('Line number 1 of')->toContain('Thread 7-');
 
     ($this->press)(KeyCode::End);
     $end = renderWidget($this->screen->build(), 140, 30);
-    expect($end)->toContain('Line number 40 of')->not->toContain('↓ more');
+    expect($end)->toContain('Line number 40 of')->not->toContain('▼');
 
     ($this->press)(KeyCode::PageDown);
     expect(renderWidget($this->screen->build(), 140, 30))->toBe($end);
@@ -362,7 +363,7 @@ it('shows where each bus lives and a remote bus\'s sync state, and syncs the rem
     $api = InProcessApi::restarted();
     $backend = new ApiBackend($api);
     $backend->call('bus.add', ['name' => 'team', 'remote' => 'relay', 'settings' => ['url' => 'https://relay.example.com', 'token' => 'token-1234']]);
-    $screen = new BusScreen($backend);
+    $screen = new AibusScreen($backend);
     foreach ([KeyCode::Tab, KeyCode::Tab, KeyCode::Tab, KeyCode::Tab] as $key) {
         $screen->handle(CodedKeyEvent::new($key));
     }
@@ -389,7 +390,7 @@ it('marks a message the remote refused in the thread', function () {
     $codex = $api->connect('mcp', 'codex');
     $api->handle($codex, 'message.reply', ['bus' => 'team', 'id' => 'TK-FFFFFF', 'type' => 'CLAIM', 'tldr' => 'I take it']);
 
-    $screen = new BusScreen($backend);
+    $screen = new AibusScreen($backend);
     $screen->showItem('team', 'TK-FFFFFF');
 
     expect(renderWidget($screen->build(), 160, 40))->toContain('held by codex@anna')
@@ -401,5 +402,43 @@ it('makes the Bus column as wide as the longest bus name', function () {
     $backend->call('bus.add', ['name' => 'relay-team-for-everyone']);
     $fyi = $this->api->handle($this->claude, 'message.post', ['bus' => 'relay-team-for-everyone', 'type' => 'FYI', 'tldr' => 'Staging is down']);
 
-    expect(renderWidget((new BusScreen($backend))->build(), 160))->toContain('relay-team-for-everyone '.$fyi['id']);
+    expect(renderWidget((new AibusScreen($backend))->build(), 160))->toContain('relay-team-for-everyone '.$fyi['id']);
+});
+
+it('renders every tab at a fixed size, with data and empty', function () {
+    $headers = ['Open' => 'TLDR', 'Closed' => 'Nothing closed yet.', 'Agents' => 'Last sign of life', 'History' => 'Line 1', 'Buses' => 'Watching'];
+    foreach ($headers as $tab => $shown) {
+        expect($this->screen->viewer->activeTab()->title())->toBe($tab)
+            ->and(renderWidget($this->screen->build(), 110, 30))->toContain($shown);
+        ($this->press)(KeyCode::Tab);
+    }
+
+    useBusDatabase();
+    $empty = new AibusScreen(new ApiBackend(InProcessApi::restarted()));
+    $texts = ['Nothing open.', 'Nothing closed yet.', 'No agent watches a bus.', 'Nothing happened yet.', 'local'];
+    foreach ($texts as $text) {
+        expect(renderWidget($empty->build(), 110, 30))->toContain($text);
+        $empty->handle(CodedKeyEvent::new(KeyCode::Tab));
+    }
+});
+
+it('switches tabs with Tab and Shift+Tab, also from an open thread, and keeps the thread on its tab', function () {
+    ($this->press)(KeyCode::Enter);
+    ($this->press)(KeyCode::Tab);
+    expect($this->screen->viewer->activeTab()->title())->toBe('Closed');
+
+    ($this->press)(KeyCode::BackTab);
+    expect($this->screen->viewer->activeTab()->title())->toBe('Open')
+        ->and(($this->text)())->toContain('Add GET /health.');
+});
+
+it('closes a view with Esc and quits on Esc twice from a list', function () {
+    ($this->press)(KeyCode::Tab, KeyCode::Tab, KeyCode::Tab, KeyCode::Tab, KeyCode::Enter);
+    expect(($this->text)())->toContain('Bus · local');
+
+    expect($this->screen->handle(CodedKeyEvent::new(KeyCode::Esc)))->not->toBe(TickResult::Quit)
+        ->and(($this->text)())->not->toContain('Bus · local');
+
+    expect($this->screen->handle(CodedKeyEvent::new(KeyCode::Esc)))->toBe(TickResult::Redraw)
+        ->and($this->screen->handle(CodedKeyEvent::new(KeyCode::Esc)))->toBe(TickResult::Quit);
 });
