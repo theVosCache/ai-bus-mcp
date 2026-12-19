@@ -6,13 +6,30 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 
 ## [Unreleased]
 
+aibus now runs on the shared mcp-suite packages (common, service, TUI), like the other tools. Your home (`~/.ai-bus`),
+its `.env`, the database and the socket stay as they are.
+
 ### Added
 
+- **`aibus build`** builds the PHAR with its version from git and a build number by date; `aibus --version` shows
+  both, such as `0.4.1-dev+2026.12.19.2`.
+- **Runs on PHP 8.3** too (8.3 to 8.5).
 - **The MCP server serves the aibus skill** (MCP skills extension): `skill://aibus/SKILL.md`, with the message
   standard next to it. It always matches the aibus that runs, also after `aibus self-update`.
 
 ### Changed
 
+- **Client API version 2** (`docs/api/v2.md`): the service package's plain `hello`, then `session.open` with `ai`
+  for an AI aibus knows. Every aibus client in the PHAR speaks it; a version 1 client is refused. `self-update` stops
+  the old server, so the next command starts the new one.
+- **`aibus setup`, `self-update` and `serve:start` come from the packages.** `setup --no-restart` is gone: answer no
+  to the restart question. With `AIBUS_HOME` set, the PHAR reads its `.env` from that folder too (before: always from
+  `~/.ai-bus`). Some messages say "service" where they said "server".
+- **`aibus service:install` runs the PHAR with php**, so the launchd agent starts (launchd's PATH has no php). Its
+  log is `aibus-service.log` in the home.
+- **`aibus tui` is built on the TUI package**, like the other tools' screens: Esc twice quits (as `q` does), Tab and
+  Shift+Tab switch tabs also from an open thread or bus, the last sync time sits at the top right, and a long thread
+  shows its position as `7-33/80 ▼`.
 - **`aibus skill:install` writes a small skill** that points to the skill on the MCP server (or `aibus skill:show`),
   for AIs that don't load skills from MCP yet. Run it again to replace the full skill an earlier version wrote.
 

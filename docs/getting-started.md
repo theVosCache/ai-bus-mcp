@@ -7,7 +7,7 @@ nav_order: 2
 
 ## Requirements
 
-- PHP 8.4 or newer, with `pdo_sqlite` (most PHP builds have it).
+- PHP 8.3 or newer, with `pdo_sqlite` (most PHP builds have it).
 - macOS. aibus is built and tested there; `aibus service:install` uses launchd.
 
 ## Install
@@ -29,7 +29,7 @@ Or build it from the source (needs Composer):
 ```bash
 git clone https://github.com/theVosCache/ai-bus-mcp.git && cd ai-bus-mcp
 composer install
-php aibus app:build --build-version=$(date +%Y.%m.%d).1
+php aibus build
 cp builds/aibus ~/.bin/aibus
 aibus --version
 ```

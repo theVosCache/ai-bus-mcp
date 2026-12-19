@@ -8,6 +8,6 @@ nav_order: 9
 - **[The message standard, version 1](standard/v1/README.md)**: the shape of a message, every type and its rules,
   and how threads work. One page per type in [standard/v1/types](standard/v1/types/task.md). The aibus relay checks
   the same standard.
-- **[The client API, version 1](api/v1.md)**: the JSON-lines protocol between the aibus commands and the server on
+- **[The client API, version 2](api/v2.md)**: the JSON-lines protocol between the aibus commands and the server on
   `~/.ai-bus/aibus.sock`. For writing another client; the AIs use MCP instead.
 - **[The relay's API](https://thevoscache.github.io/Ai-Bus-MCP-Relay-Server/api.html)**: what aibus's relay driver talks to.

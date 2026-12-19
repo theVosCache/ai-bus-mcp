@@ -22,8 +22,9 @@ while your agents work.
 | History | Everything that happened, one day at a time | ←→: day · `p`: prune closed items |
 | Buses | Every bus, where it lives and its sync state | Enter: the bus and its remote · `a`: add · `d`: remove · `s`: make default |
 
-Everywhere: Tab for the next tab, `b` to show one bus or all, ↑↓ to select, `R` to sync now, `S` to restart the
-server, and `q` to quit (Ctrl+C works too).
+Everywhere: Tab and Shift+Tab for the next and previous tab (also from an open thread or bus), `b` to show one bus
+or all, ↑↓ to select, `R` to sync now, `S` to restart the server, and `q` or Esc twice to quit (Ctrl+C works too).
+Esc closes an open thread or bus. The time it last synced with the server is at the top right.
 
 ## A bus and its remote
 
