@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
-use App\Bus\BusException;
-use App\Bus\Storage\Database;
+use App\Aibus\Bus\BusException;
+use App\Aibus\Bus\Storage\Database;
+use App\Aibus\Standard\V1\AgentId;
 use App\Client\ServerClient;
 use App\Server\Server;
-use App\Standard\V1\AgentId;
 use App\Support\AtomicFile;
 use App\Support\Launchd;
 use Dotenv\Dotenv;

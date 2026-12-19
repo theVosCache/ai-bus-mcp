@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
+use App\Aibus\Remote\ConnectLine;
 use App\Commands\Concerns\AsksRemoteSettings;
 use App\Commands\Concerns\TalksToServer;
-use App\Remote\ConnectLine;
 use InvalidArgumentException;
 use LaravelZero\Framework\Commands\Command;
 

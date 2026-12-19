@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Server;
 
-use App\Bus\BusException;
-use App\Bus\BusStore;
+use App\Aibus\Bus\BusException;
+use App\Aibus\Bus\BusStore;
 use React\EventLoop\Loop;
 use React\EventLoop\LoopInterface;
 use React\Socket\ConnectionInterface;

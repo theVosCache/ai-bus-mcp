@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
-use App\Remote\DriverSetting;
-use App\Remote\Remote;
-use App\Remote\RemoteDriver;
-use App\Remote\RemoteError;
-use App\Remote\RemoteEvent;
-use App\Remote\RemoteIdentity;
-use App\Remote\RemotePage;
-use App\Standard\V1\BusChecks;
-use App\Standard\V1\BusKind;
-use App\Standard\V1\MessageFormat;
-use App\Standard\V1\Thread;
+use App\Aibus\Remote\Remote;
+use App\Aibus\Remote\RemoteError;
+use App\Aibus\Remote\RemoteEvent;
+use App\Aibus\Remote\RemoteIdentity;
+use App\Aibus\Remote\RemotePage;
+use App\Aibus\RemoteDrivers\DriverSetting;
+use App\Aibus\RemoteDrivers\RemoteDriver;
+use App\Aibus\Standard\V1\BusChecks;
+use App\Aibus\Standard\V1\BusKind;
+use App\Aibus\Standard\V1\MessageFormat;
+use App\Aibus\Standard\V1\Thread;
 use React\Promise\PromiseInterface;
 
 use function React\Promise\reject;

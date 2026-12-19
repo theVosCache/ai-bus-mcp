@@ -1,6 +1,6 @@
 <?php
 
-use App\Bus\BusException;
+use App\Aibus\Bus\BusException;
 use App\Server\Server;
 use App\Support\Launchd;
 

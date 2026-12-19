@@ -7,7 +7,7 @@ declare(strict_types=1);
  * requests. Needs FAKE_RELAY_STATE and FAKE_RELAY_TOKEN.
  */
 
-use App\Remote\RemoteError;
+use App\Aibus\Remote\RemoteError;
 use Tests\Support\FakeRelay;
 
 require __DIR__.'/../../vendor/autoload.php';

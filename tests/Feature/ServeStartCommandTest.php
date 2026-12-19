@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Bus\BusException;
+use App\Aibus\Bus\BusException;
 use App\Server\Server;
 use Symfony\Component\Process\Process;
 

@@ -2,11 +2,11 @@
 
 namespace App\Providers;
 
-use App\Bus\BusRegistry;
-use App\Bus\BusStore;
-use App\Mcp\BusConnection;
-use App\Remote\RemoteDrivers;
-use App\Remote\RemoteSync;
+use App\Aibus\Bus\BusRegistry;
+use App\Aibus\Bus\BusStore;
+use App\Aibus\Mcp\BusConnection;
+use App\Aibus\Remote\RemoteSync;
+use App\Aibus\RemoteDrivers\RemoteDrivers;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider

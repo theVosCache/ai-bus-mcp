@@ -1,7 +1,7 @@
 <?php
 
-use App\Skill\SkillText;
-use App\Skill\StandardCopy;
+use App\Aibus\Skill\SkillText;
+use App\Aibus\Skill\StandardCopy;
 
 beforeEach(function () {
     $home = useTemporaryHome();

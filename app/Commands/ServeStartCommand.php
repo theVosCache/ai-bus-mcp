@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
-use App\Bus\Storage\Database;
+use App\Aibus\Bus\Storage\Database;
+use App\Aibus\Skill\StandardCopy;
 use App\Server\Server;
-use App\Skill\StandardCopy;
 use LaravelZero\Framework\Commands\Command;
 use RuntimeException;
 

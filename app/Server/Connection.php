@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Server;
 
-use App\Standard\V1\AgentId;
+use App\Aibus\Standard\V1\AgentId;
 use Closure;
 
 /**

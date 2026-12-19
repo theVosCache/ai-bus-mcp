@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
-use App\Bus\BusException;
+use App\Aibus\Bus\BusException;
 use App\Client\ServerClient;
 use LaravelZero\Framework\Commands\Command;
 use RuntimeException;

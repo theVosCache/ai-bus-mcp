@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
-use App\Tui\BusScreen;
-use App\Tui\ServerBackend;
-use App\Tui\TerminalRunner;
+use App\Aibus\Tui\BusScreen;
+use App\Aibus\Tui\ServerBackend;
+use App\Aibus\Tui\TerminalRunner;
 use LaravelZero\Framework\Commands\Command;
 use RuntimeException;
 

@@ -4,7 +4,7 @@ return [
 
     /*
      * aibus keeps everything in one SQLite database in its home folder (`aibus.sqlite`). The path is set when the
-     * server opens it (App\Bus\Storage\Database), so it follows config('aibus.home').
+     * server opens it (App\Aibus\Bus\Storage\Database), so it follows config('aibus.home').
      */
     'default' => 'aibus',
 

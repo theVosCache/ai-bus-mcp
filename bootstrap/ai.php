@@ -1,6 +1,6 @@
 <?php
 
-use App\Mcp\Servers\BusServer;
+use App\Aibus\Mcp\BusServer;
 use Laravel\Mcp\Facades\Mcp;
 
 // Start with `aibus mcp:start bus`.

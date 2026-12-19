@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Commands\Concerns;
 
-use App\Remote\ConnectLine;
+use App\Aibus\Remote\ConnectLine;
 use InvalidArgumentException;
 
 /**

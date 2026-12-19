@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
-use App\Skill\SkillInstaller;
+use App\Aibus\Skill\SkillInstaller;
 use LaravelZero\Framework\Commands\Command;
 use RuntimeException;
 

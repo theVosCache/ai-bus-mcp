@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-use App\Bus\BusException;
-use App\Bus\BusStore;
+use App\Aibus\Bus\BusException;
+use App\Aibus\Bus\BusStore;
+use App\Aibus\Standard\V1\AgentId;
 use App\Server\Api;
 use App\Server\Connection;
 use App\Server\Deferred;
 use App\Server\ManualTimers;
-use App\Standard\V1\AgentId;
 
 beforeEach(function () {
     useBusDatabase();

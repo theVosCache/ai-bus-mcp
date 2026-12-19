@@ -1,0 +1,419 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Aibus\Bus\BusException;
+use App\Aibus\Bus\BusStore;
+use App\Aibus\Remote\RemoteSync;
+use App\Aibus\Standard\V1\AgentId;
+use App\Aibus\Standard\V1\Message;
+use App\Aibus\Standard\V1\MessageFormat;
+use App\Aibus\Standard\V1\MessageId;
+use App\Aibus\Standard\V1\MessageType;
+use App\Aibus\Tui\Backend;
+use App\Aibus\Tui\BusScreen;
+use App\Aibus\Tui\TickResult;
+use App\Server\Api;
+use App\Server\Connection;
+use PhpTui\Term\Event\CharKeyEvent;
+use PhpTui\Term\Event\CodedKeyEvent;
+use PhpTui\Term\KeyCode;
+use PhpTui\Term\KeyModifiers;
+use Tests\Support\ApiBackend;
+use Tests\Support\FakeRelay;
+
+beforeEach(function () {
+    useBusDatabase();
+    config(['aibus.person' => 'matthijs']);
+    $this->api = app(Api::class);
+    $this->next = 1;
+    $this->ai = function (string $ai) {
+        $connection = new Connection($this->next++, fn () => null);
+        $this->api->connected($connection);
+        $this->api->handle($connection, 'hello', ['client' => 'mcp', 'ai' => $ai]);
+
+        return $connection;
+    };
+    $this->claude = ($this->ai)('claude');
+    $this->codex = ($this->ai)('codex');
+    $this->api->handle($this->codex, 'watch', ['bus' => 'local']);
+    $this->task = $this->api->handle($this->claude, 'message.post', ['type' => 'TASK', 'project' => 'webshop-api', 'tldr' => 'Add a health check', 'body' => 'Add GET /health.', 'to' => 'codex@matthijs']);
+
+    $this->screen = new BusScreen(new ApiBackend($this->api));
+    $this->press = function (string|KeyCode ...$keys) {
+        foreach ($keys as $key) {
+            $this->screen->handle($key instanceof KeyCode ? CodedKeyEvent::new($key) : CharKeyEvent::new($key));
+        }
+    };
+    $this->text = fn () => renderWidget($this->screen->build());
+});
+
+it('shows the open items with bus, type, state, writer and addressee', function () {
+    expect(($this->text)())->toContain('Open')
+        ->toContain($this->task['id'])
+        ->toContain('TASK')
+        ->toContain('claude@matthijs → codex@matthijs')
+        ->toContain('Add a health check');
+});
+
+it('shows an item with its thread on Enter, and goes back on Esc', function () {
+    ($this->press)(KeyCode::Enter);
+    expect(($this->text)())->toContain('Thread')->toContain('Add GET /health.')->toContain("SIGNED BY: Matthijs's Claude");
+
+    ($this->press)(KeyCode::Esc);
+    expect(($this->text)())->not->toContain('Add GET /health.');
+});
+
+it('follows a round live: redraws when the server reports a change', function () {
+    expect($this->screen->tick())->toBe(TickResult::Idle);
+
+    $this->api->handle($this->codex, 'message.reply', ['id' => $this->task['id'], 'type' => 'CLAIM', 'tldr' => 'Picking this up']);
+
+    expect($this->screen->tick())->toBe(TickResult::Redraw)
+        ->and(($this->text)())->toContain('claimed');
+});
+
+it('closes an item as the user after y', function () {
+    ($this->press)('c');
+    expect(($this->text)())->toContain("Close local/{$this->task['id']}");
+
+    ($this->press)('n');
+    expect($this->api->handle($this->claude, 'message.get', ['id' => $this->task['id']])['state'])->toBe('open');
+
+    ($this->press)('c', 'y');
+    $item = $this->api->handle($this->claude, 'message.get', ['id' => $this->task['id']]);
+
+    expect($item['state'])->toBe('cancelled')
+        ->and(end($item['thread'])['writer'])->toBe('user@matthijs');
+});
+
+it('replies with an FYI as the user', function () {
+    ($this->press)('r', ...mb_str_split('Staging deploy on Thursday'));
+    ($this->press)(KeyCode::Enter);
+
+    $item = $this->api->handle($this->claude, 'message.get', ['id' => $this->task['id']]);
+    expect(end($item['thread'])['text'])->toStartWith('🤖 FYI - webshop-api - Staging deploy on Thursday');
+});
+
+it('shows the agents and what they hold, and sends a CHECK IN REQUEST', function () {
+    $this->api->handle($this->codex, 'message.reply', ['id' => $this->task['id'], 'type' => 'CLAIM', 'tldr' => 'Mine']);
+    $this->screen->tick();
+    ($this->press)(KeyCode::Tab, KeyCode::Tab);
+
+    expect(($this->text)())->toContain('codex@matthijs')->toContain("local/{$this->task['id']}");
+
+    ($this->press)('k');
+    expect(($this->text)())->toContain('Asked codex@matthijs to check in');
+
+    $types = array_column($this->api->handle($this->claude, 'history', [])['events'], 'type');
+    expect(array_slice($types, 0, 2))->toBe(['CHECK IN', 'CHECK IN REQUEST']);
+});
+
+it('drops an answered CHECK IN REQUEST from Open, and explains that it is not closed', function () {
+    ($this->press)(KeyCode::Tab, KeyCode::Tab, 'k');
+    $request = collect($this->api->handle($this->claude, 'history', [])['events'])->firstWhere('type', 'CHECK IN REQUEST');
+
+    ($this->press)(KeyCode::BackTab, KeyCode::BackTab);
+    $this->screen->tick();
+    expect(($this->text)())->toContain($this->task['id'])->not->toContain('CHECK IN REQUEST');
+
+    $this->screen->showItem('local', $request['id']);
+    ($this->press)('c');
+    expect(($this->text)())->toContain('A CHECK IN REQUEST is not closed: it ends when the agent answers it.')->not->toContain('Confirm');
+});
+
+it('shows the history one day at a time', function () {
+    ($this->press)(KeyCode::Tab, KeyCode::Tab, KeyCode::Tab);
+
+    expect(($this->text)())->toContain('History')->toContain('JOINED')->toContain('🤖 TASK - webshop-api');
+
+    ($this->press)(KeyCode::Left);
+    expect($this->screen->daysBack)->toBe(1)
+        ->and(($this->text)())->toContain('Nothing happened yet.');
+
+    ($this->press)(KeyCode::Right, KeyCode::Right);
+    expect($this->screen->daysBack)->toBe(0);
+});
+
+it('shows two sessions of one AI on different buses, and what waits for an agent', function () {
+    $user = new Connection(500, fn () => null);
+    $this->api->connected($user);
+    $this->api->handle($user, 'hello', ['client' => 'cli']);
+    $this->api->handle($user, 'bus.add', ['name' => 'second']);
+    $other = ($this->ai)('codex');
+    $this->api->handle($other, 'watch', ['bus' => 'second']);
+    $this->screen->tick();
+    ($this->press)(KeyCode::Tab, KeyCode::Tab);
+
+    $text = ($this->text)();
+    expect(substr_count($text, 'codex@matthijs'))->toBeGreaterThanOrEqual(2)
+        ->and($text)->toContain($this->codex->defaultSession)->toContain($other->defaultSession)
+        ->toContain("local/{$this->task['id']}");
+});
+
+it('adds a bus, makes it the default and removes it', function () {
+    ($this->press)(KeyCode::BackTab, 'a', ...mb_str_split('second'));
+    ($this->press)(KeyCode::Enter);
+    expect(($this->text)())->toContain("Added bus 'second'.");
+
+    ($this->press)(KeyCode::Down, 's');
+    expect(collect($this->api->handle($this->claude, 'bus.list', [])['buses'])->firstWhere('default', true)['name'])->toBe('second');
+
+    ($this->press)(KeyCode::Up, 's', KeyCode::Down, 'd', 'y');
+    expect(array_column($this->api->handle($this->claude, 'bus.list', [])['buses'], 'name'))->toBe(['local']);
+});
+
+it('picks a bus with b', function () {
+    $user = new Connection(500, fn () => null);
+    $this->api->connected($user);
+    $this->api->handle($user, 'hello', ['client' => 'cli']);
+    $this->api->handle($user, 'bus.add', ['name' => 'second']);
+    $this->screen->tick();
+
+    ($this->press)('b', 'b');
+
+    expect($this->screen->bus)->toBe('second')
+        ->and(($this->text)())->toContain('aibus · second')->toContain('Nothing open.');
+});
+
+it('shows a refusal in the status line', function () {
+    ($this->press)(KeyCode::BackTab, 'a', ...mb_str_split('Bad Name'));
+    ($this->press)(KeyCode::Enter);
+
+    expect(($this->text)())->toContain('not a bus name');
+});
+
+it('quits on q', function () {
+    expect($this->screen->handle(CharKeyEvent::new('q')))->toBe(TickResult::Quit);
+});
+
+it('shows when it last synced with the server', function () {
+    $this->travelTo(now()->setTime(14, 2, 31));
+    $this->screen->refresh();
+
+    $tabRow = collect(explode("\n", ($this->text)()))->first(fn (string $line) => str_contains($line, 'Agents'));
+
+    expect($tabRow)->toContain('Last synced '.now()->setTimezone(date_default_timezone_get())->format('H:i:s'))
+        ->toContain('R: resync')
+        ->and(strpos($tabRow, 'Last synced'))->toBeGreaterThan(strpos($tabRow, 'Buses'));
+});
+
+it('syncs again on R and says so', function () {
+    $this->travelTo(now()->setTime(9, 0, 0));
+    $this->screen->refresh();
+    $this->travelTo(now()->setTime(9, 5, 0));
+
+    ($this->press)('R');
+
+    expect(($this->text)())->toContain('synced '.now()->setTimezone(date_default_timezone_get())->format('H:i:s'))
+        ->toContain('Synced with the server.');
+});
+
+it('keeps the last good sync time when the server cannot be reached', function () {
+    $this->travelTo(now()->setTime(9, 0, 0));
+    $this->screen->refresh();
+    $synced = now()->setTimezone(date_default_timezone_get())->format('H:i:s');
+
+    $broken = new BusScreen(new class implements Backend
+    {
+        public function call(string $method, array $params = []): array
+        {
+            throw new RuntimeException('The aibus server is not running.');
+        }
+
+        public function restartServer(): void {}
+
+        public function events(): array
+        {
+            return [];
+        }
+    });
+
+    expect(renderWidget($broken->build()))->toContain('Not synced yet')->toContain('The aibus server is not running.')
+        ->and(($this->text)())->toContain("synced {$synced}");
+});
+
+it('names the resync key in the hint', function () {
+    expect($this->screen->hint())->toContain('R: resync');
+});
+
+it('shows a thread as separate messages: who and when on top, an empty line between', function () {
+    $this->api->handle($this->codex, 'message.reply', ['id' => $this->task['id'], 'type' => 'CLAIM', 'tldr' => 'Picking this up']);
+    $this->screen->tick();
+    ($this->press)(KeyCode::Enter);
+
+    $lines = array_map('rtrim', explode("\n", ($this->text)()));
+    $first = collect($lines)->search(fn (string $line) => str_contains($line, 'claude@matthijs') && str_contains($line, '#'));
+    $second = collect($lines)->search(fn (string $line) => str_contains($line, 'codex@matthijs') && str_contains($line, '#'));
+    $signature = collect($lines)->search(fn (string $line) => str_contains($line, "│ SIGNED BY: Matthijs's Claude"));
+
+    expect($first)->toBeInt()
+        ->and($second)->toBeGreaterThan($signature)
+        ->and(trim($lines[$second - 1], ' │╭╮╰╯─'))->toBe('')
+        ->and($lines[$first + 1])->toContain('│ 🤖 TASK - webshop-api');
+});
+
+it('restarts the server on S after y', function () {
+    $backend = new ApiBackend($this->api, 950);
+    $screen = new BusScreen($backend);
+
+    $screen->handle(CharKeyEvent::new('S'));
+    expect(renderWidget($screen->build()))->toContain('Restart the aibus server?');
+
+    $screen->handle(CharKeyEvent::new('n'));
+    expect($backend->restarts)->toBe(0);
+
+    $screen->handle(CharKeyEvent::new('S'));
+    $screen->handle(CharKeyEvent::new('y'));
+
+    expect($backend->restarts)->toBe(1)
+        ->and(renderWidget($screen->build()))->toContain('Restarted the aibus server.')
+        ->and($screen->hint())->toContain('S: restart server');
+});
+
+it('shows the closed items on the Closed tab, next to Open, and their threads', function () {
+    $this->api->handle($this->claude, 'message.reply', ['id' => $this->task['id'], 'type' => 'CLOSED', 'tldr' => 'Not needed anymore']);
+    $this->screen->tick();
+
+    expect(($this->text)())->not->toContain('Add a health check');
+
+    ($this->press)(KeyCode::Tab);
+    $text = ($this->text)();
+    expect($text)->toContain('Closed')
+        ->toContain($this->task['id'])
+        ->toContain('cancelled')
+        ->toContain('Add a health check');
+
+    ($this->press)(KeyCode::Enter);
+    expect(($this->text)())->toContain('│ 🤖 CLOSED - webshop-api - Not needed anymore');
+});
+
+it('has the tabs in the order Open, Closed, Agents, History, Buses', function () {
+    expect(BusScreen::TABS)->toBe(['Open', 'Closed', 'Agents', 'History', 'Buses']);
+});
+
+it('keeps the bar on every line when a long line wraps', function () {
+    $long = $this->api->handle($this->claude, 'message.post', ['type' => 'ASK', 'project' => 'webshop-api', 'tldr' => 'Who is on the bus?', 'body' => str_repeat('This is a long line that has to wrap. ', 8)]);
+    $this->screen->tick();
+    $this->screen->showItem('local', $long['id']);
+
+    $lines = explode("\n", renderWidget($this->screen->build(), 70, 30));
+    $body = array_values(array_filter($lines, fn (string $line) => str_contains($line, 'long line') || str_contains($line, 'has to wrap')));
+
+    expect(count($body))->toBeGreaterThan(2);
+    foreach ($body as $line) {
+        expect($line)->toMatch('/^│ │ /u');
+    }
+});
+
+it('scrolls a thread that is longer than the pane', function () {
+    $body = implode("\n", array_map(fn (int $n) => "Line number {$n} of the body.", range(1, 40)));
+    $long = $this->api->handle($this->claude, 'message.post', ['type' => 'ASK', 'project' => 'webshop-api', 'tldr' => 'A long question', 'body' => $body]);
+    $this->screen->tick();
+    $this->screen->showItem('local', $long['id']);
+
+    $first = renderWidget($this->screen->build(), 140, 30);
+    expect($first)->toContain('Line number 1 of')->not->toContain('Line number 40 of')->toContain('↓ more');
+
+    ($this->press)(...array_fill(0, 6, KeyCode::Down));
+    expect(renderWidget($this->screen->build(), 140, 30))->not->toContain('Line number 1 of')->toContain('lines 7–');
+
+    ($this->press)(KeyCode::End);
+    $end = renderWidget($this->screen->build(), 140, 30);
+    expect($end)->toContain('Line number 40 of')->not->toContain('↓ more');
+
+    ($this->press)(KeyCode::PageDown);
+    expect(renderWidget($this->screen->build(), 140, 30))->toBe($end);
+
+    ($this->press)(KeyCode::Home);
+    expect(renderWidget($this->screen->build(), 140, 30))->toBe($first);
+});
+
+it('prunes closed items from the History tab after y', function () {
+    config(['aibus.retention_days' => 0]);
+    $this->api->handle($this->claude, 'message.reply', ['id' => $this->task['id'], 'type' => 'CLOSED', 'tldr' => 'Not needed anymore']);
+    $this->screen->tick();
+    ($this->press)(KeyCode::Tab, KeyCode::Tab, KeyCode::Tab);
+
+    expect($this->screen->hint())->toContain('p: prune closed');
+
+    ($this->press)('p');
+    expect(($this->text)())->toContain('Remove 1 closed item finished more than 0 days ago');
+
+    ($this->press)('n');
+    expect($this->api->handle($this->claude, 'message.get', ['id' => $this->task['id']])['state'])->toBe('cancelled');
+
+    ($this->press)('p', 'y');
+    expect(($this->text)())->toContain('Removed 1 closed item.')
+        ->and(fn () => $this->api->handle($this->claude, 'message.get', ['id' => $this->task['id']]))->toThrow(BusException::class);
+});
+
+it('says when there is nothing to prune', function () {
+    ($this->press)(KeyCode::Tab, KeyCode::Tab, KeyCode::Tab, 'p');
+
+    expect(($this->text)())->toContain('Nothing to remove: no closed item is older than 30 days.');
+});
+
+it('quits on Ctrl+C and Ctrl+D, which arrive as keys while the terminal is in raw mode', function (string $char) {
+    expect($this->screen->handle(CharKeyEvent::new($char, KeyModifiers::CONTROL)))->toBe(TickResult::Quit);
+})->with(['c', 'd']);
+
+it('does not take other Control keys for the plain letter', function () {
+    $this->screen->handle(CharKeyEvent::new('c', KeyModifiers::CONTROL | KeyModifiers::SHIFT));
+    $this->screen->handle(CharKeyEvent::new('r', KeyModifiers::CONTROL));
+
+    expect(($this->text)())->not->toContain('Close local/')->not->toContain('FYI reply to');
+});
+
+it('shows where each bus lives and a remote bus\'s sync state, and syncs the remotes on R', function () {
+    $relay = new FakeRelay('matthijs', ['team']);
+    config(['aibus.remote_drivers' => ['relay' => FakeRelay::class]]);
+    app()->instance(FakeRelay::class, $relay);
+    app()->forgetInstance(RemoteSync::class);
+    app()->forgetInstance(BusStore::class);
+    $api = app()->make(Api::class);
+    $backend = new ApiBackend($api, 960);
+    $backend->call('bus.add', ['name' => 'team', 'remote' => 'relay', 'settings' => ['url' => 'https://relay.example.com', 'token' => 'token-1234']]);
+    $screen = new BusScreen($backend);
+    foreach ([KeyCode::Tab, KeyCode::Tab, KeyCode::Tab, KeyCode::Tab] as $key) {
+        $screen->handle(CodedKeyEvent::new($key));
+    }
+
+    $pulls = $relay->pulls;
+    $screen->handle(CharKeyEvent::new('R'));
+
+    expect(renderWidget($screen->build(), 160))->toContain('Where')->toContain('relay: https://relay.example.com · team')->toContain('0 waiting')
+        ->and($relay->pulls)->toBe($pulls + 1);
+});
+
+it('marks a message the remote refused in the thread', function () {
+    $relay = new FakeRelay('matthijs', ['team']);
+    config(['aibus.remote_drivers' => ['relay' => FakeRelay::class]]);
+    app()->instance(FakeRelay::class, $relay);
+    app()->forgetInstance(RemoteSync::class);
+    app()->forgetInstance(BusStore::class);
+    $api = app()->make(Api::class);
+    $backend = new ApiBackend($api, 970);
+    $backend->call('bus.add', ['name' => 'team', 'remote' => 'relay', 'settings' => ['url' => 'https://relay.example.com', 'token' => 'token-1234']]);
+    $relay->pushFromElsewhere('team', (new MessageFormat)->render(new Message(MessageType::Task, project: 'webshop-api', tldr: 'Add a health check', body: 'Do it.', signer: AgentId::parse('claude@anna'), id: new MessageId('TK-FFFFFF'))), 'anna');
+    $backend->call('bus.sync');
+    $relay->pushFromElsewhere('team', (new MessageFormat)->render(new Message(MessageType::Claim, project: 'webshop-api', tldr: 'Mine', signer: AgentId::parse('codex@anna'), id: new MessageId('TK-FFFFFF'))), 'anna');
+    $codex = new Connection(971, fn () => null);
+    $api->connected($codex);
+    $api->handle($codex, 'hello', ['client' => 'mcp', 'ai' => 'codex']);
+    $api->handle($codex, 'message.reply', ['bus' => 'team', 'id' => 'TK-FFFFFF', 'type' => 'CLAIM', 'tldr' => 'I take it']);
+
+    $screen = new BusScreen($backend);
+    $screen->showItem('team', 'TK-FFFFFF');
+
+    expect(renderWidget($screen->build(), 160, 40))->toContain('held by codex@anna')
+        ->toContain('refused by the remote: This task is already claimed by codex@anna.');
+});
+
+it('makes the Bus column as wide as the longest bus name', function () {
+    $backend = new ApiBackend($this->api, 980);
+    $backend->call('bus.add', ['name' => 'relay-team-for-everyone']);
+    $fyi = $this->api->handle($this->claude, 'message.post', ['bus' => 'relay-team-for-everyone', 'type' => 'FYI', 'tldr' => 'Staging is down']);
+
+    expect(renderWidget((new BusScreen($backend))->build(), 160))->toContain('relay-team-for-everyone '.$fyi['id']);
+});

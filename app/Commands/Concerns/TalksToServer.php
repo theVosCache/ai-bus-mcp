@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Commands\Concerns;
 
-use App\Bus\BusException;
+use App\Aibus\Bus\BusException;
 use App\Client\ServerClient;
 use RuntimeException;
 

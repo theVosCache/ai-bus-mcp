@@ -19,7 +19,7 @@ return RectorConfig::configure()
     ->withSkip([
         // The standard is plain PHP without the framework (a test checks it): no Laravel helpers or facades there.
         // throw_if() takes the exception as it is: not with a nullable one, and the analysis loses the narrowing.
-        ThrowIfRector::class => [__DIR__.'/app/Standard', __DIR__.'/app/Remote/RemoteSync.php'],
+        ThrowIfRector::class => [__DIR__.'/app/Aibus/Standard', __DIR__.'/app/Aibus/Remote/RemoteSync.php'],
         // Self-update runs on after the PHAR is swapped, when nothing new can be loaded: left as written.
         __DIR__.'/app/Commands/SelfUpdateCommand.php',
         __DIR__.'/app/Updater',

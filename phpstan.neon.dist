@@ -11,6 +11,6 @@ parameters:
         - app/Server/Server.php             # phase 2: the service package's SocketServer
         - app/Commands/SetupCommand.php     # phase 1: the common package's setup
         - app/Updater                       # phase 1: the common package's self-update
-        - app/Tui/BusScreen.php             # phase 3: TabbedViewer
-        - app/Tui/BusView.php               # phase 3: TabbedViewer
-        - app/Tui/TerminalRunner.php        # phase 3: the TUI package
+        - app/Aibus/Tui/BusScreen.php             # phase 3: TabbedViewer
+        - app/Aibus/Tui/BusView.php               # phase 3: TabbedViewer
+        - app/Aibus/Tui/TerminalRunner.php        # phase 3: the TUI package

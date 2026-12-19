@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
+use App\Aibus\Tui\Backend;
 use App\Server\Api;
 use App\Server\Connection;
-use App\Tui\Backend;
 
 /**
  * The TUI's backend on an in-process Api: requests as a tui client, events collected from its subscription.

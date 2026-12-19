@@ -1,8 +1,8 @@
 <?php
 
-use App\Mcp\Servers\BusServer;
-use App\Skill\SkillText;
-use App\Standard\V1\MessageType;
+use App\Aibus\Mcp\BusServer;
+use App\Aibus\Skill\SkillText;
+use App\Aibus\Standard\V1\MessageType;
 use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Transport\FakeTransporter;
 
