@@ -9,7 +9,7 @@ namespace App\Standard\V1;
  */
 final readonly class Ref
 {
-    private const LINK = 'https?:\/\/\S+';
+    private const string LINK = 'https?:\/\/\S+';
 
     private function __construct(
         public RefKind $kind,

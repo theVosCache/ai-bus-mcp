@@ -6,7 +6,7 @@ namespace App\Tui;
 
 final class StatusMessage
 {
-    private const DURATION_SECONDS = 3;
+    private const int DURATION_SECONDS = 3;
 
     private ?string $text = null;
 

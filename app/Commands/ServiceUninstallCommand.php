@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Commands;
 
 use App\Support\Launchd;
+use Illuminate\Support\Facades\File;
 use LaravelZero\Framework\Commands\Command;
 
 class ServiceUninstallCommand extends Command
@@ -19,7 +20,7 @@ class ServiceUninstallCommand extends Command
         $launchd->launchctl(['bootout', $launchd->domain().'/'.Launchd::LABEL]);
 
         if (is_file($path)) {
-            unlink($path);
+            File::delete($path);
             $this->info("Removed the launchd service ({$path}).");
         } else {
             $this->line('The launchd service was not installed.');

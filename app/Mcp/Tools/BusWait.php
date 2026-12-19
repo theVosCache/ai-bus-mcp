@@ -22,7 +22,7 @@ class BusWait extends BusTool
     public function handle(Request $request): Response
     {
         $seconds = max(1, min(self::MAX_SECONDS, (int) ($request->get('seconds') ?? self::MAX_SECONDS)));
-        $session = (string) ($request->get('session') ?? app(BusConnection::class)->defaultSession() ?? '');
+        $session = (string) ($request->get('session') ?? resolve(BusConnection::class)->defaultSession() ?? '');
 
         return $this->call('wait', ['session' => $session, 'timeout' => $seconds], $seconds + 10);
     }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tui;
 
+use RuntimeException;
+
 /**
  * Where the TUI gets its data: the server's API (requests) and the events it pushes.
  */
@@ -18,7 +20,7 @@ interface Backend
     /**
      * Stops the server and starts it again (launchd starts it by itself when the service is installed).
      *
-     * @throws \RuntimeException when it does not come back
+     * @throws RuntimeException when it does not come back
      */
     public function restartServer(): void;
 

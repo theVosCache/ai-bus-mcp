@@ -20,17 +20,17 @@ namespace App\Standard\V1;
  */
 final class MessageFormat
 {
-    public const MARK = '🤖';
+    public const string MARK = '🤖';
 
-    public const SEPARATOR = ' - ';
+    public const string SEPARATOR = ' - ';
 
-    private const ADDRESSED = 'ADDRESSED TO: ';
+    private const string ADDRESSED = 'ADDRESSED TO: ';
 
-    private const REFS = 'REFS:';
+    private const string REFS = 'REFS:';
 
-    private const CLAIMS = 'CLAIMS:';
+    private const string CLAIMS = 'CLAIMS:';
 
-    private const SIGNED = 'SIGNED BY: ';
+    private const string SIGNED = 'SIGNED BY: ';
 
     public function render(Message $message): string
     {

@@ -12,6 +12,7 @@ use App\Standard\V1\AgentId;
 use App\Support\AtomicFile;
 use App\Support\Launchd;
 use Dotenv\Dotenv;
+use Illuminate\Support\Sleep;
 use LaravelZero\Framework\Commands\Command;
 use RuntimeException;
 
@@ -29,7 +30,7 @@ class SetupCommand extends Command
     /**
      * The settings asked, in order: the .env key, the option, the question and the current value's config key.
      */
-    private const SETTINGS = [
+    private const array SETTINGS = [
         ['AIBUS_PERSON', 'person', 'Your name in agent ids, the <user> in claude@<user> (on a relay: your handle there)', 'aibus.person'],
         ['AIBUS_RATE_PER_HOUR', 'rate-per-hour', 'At most this many posts an hour per agent per bus', 'aibus.rate_per_hour'],
         ['AIBUS_RETENTION_DAYS', 'retention-days', 'Remove closed items after this many days', 'aibus.retention_days'],
@@ -46,7 +47,7 @@ class SetupCommand extends Command
             $this->line("Data folder: {$home}");
         }
 
-        $envFile = (string) (config('aibus.env_file') ?? app()->environmentFilePath());
+        $envFile = (string) (config('aibus.env_file', app()->environmentFilePath()));
         $existing = is_file($envFile) ? (string) file_get_contents($envFile) : '';
         $current = Dotenv::parse($existing);
 
@@ -161,7 +162,7 @@ class SetupCommand extends Command
 
         $this->info("The aibus server runs (pid {$status['pid']}) and the database is ready (schema step {$status['schema']} of ".Database::latestStep().').');
 
-        $envFile = (string) (config('aibus.env_file') ?? app()->environmentFilePath());
+        $envFile = (string) (config('aibus.env_file', app()->environmentFilePath()));
         AtomicFile::write($envFile, $this->envWith(is_file($envFile) ? (string) file_get_contents($envFile) : '', ['AIBUS_SETUP_EXECUTED' => 'true']), 0600);
         config(['aibus.setup_executed' => true]);
         $this->info('aibus is set up.');
@@ -190,7 +191,7 @@ class SetupCommand extends Command
             if (microtime(true) > $until) {
                 return false;
             }
-            usleep(100_000);
+            Sleep::usleep(100_000);
         }
 
         return true;

@@ -64,9 +64,7 @@ class BusConnection
 
     private function newClient(): ServerClient
     {
-        if (! Kernel::isSetUp()) {
-            throw new RuntimeException('aibus is not set up yet: ask your user to run `aibus setup`.');
-        }
+        throw_unless(Kernel::isSetUp(), RuntimeException::class, 'aibus is not set up yet: ask your user to run `aibus setup`.');
 
         return new ServerClient(array_filter(['client' => 'mcp', 'name' => $this->clientName ?? 'mcp', 'ai' => $this->ai()], fn ($value) => $value !== null));
     }

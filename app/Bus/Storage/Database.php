@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Schema;
  */
 final class Database
 {
-    public const FILE = 'aibus.sqlite';
+    public const string FILE = 'aibus.sqlite';
 
     public static function path(): string
     {
@@ -58,7 +58,7 @@ final class Database
      */
     public static function latestStep(): int
     {
-        return max(array_keys(self::steps()));
+        return max(0, ...array_keys(self::steps()));
     }
 
     public static function migrate(): void

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Skill;
 
 use App\Support\AtomicFile;
+use Illuminate\Support\Facades\File;
 use RuntimeException;
 
 /**
@@ -12,9 +13,9 @@ use RuntimeException;
  * aibus.skills), and removes it again. Only replaces or removes a
  * file that aibus wrote itself (it carries SkillText::MARKER).
  */
-final class SkillInstaller
+final readonly class SkillInstaller
 {
-    public function __construct(private readonly SkillText $text = new SkillText) {}
+    public function __construct(private SkillText $text = new SkillText) {}
 
     /**
      * @return list<string> the AIs aibus knows a skill place for
@@ -46,9 +47,7 @@ final class SkillInstaller
 
         if (is_file($path)) {
             $current = (string) file_get_contents($path);
-            if (! str_contains($current, SkillText::MARKER)) {
-                throw new RuntimeException("{$path} is there and was not written by aibus; it is left alone.");
-            }
+            throw_unless(str_contains($current, SkillText::MARKER), RuntimeException::class, "{$path} is there and was not written by aibus; it is left alone.");
             if ($current === $contents) {
                 return 'unchanged';
             }
@@ -70,11 +69,9 @@ final class SkillInstaller
         if (! is_file($path)) {
             return 'absent';
         }
-        if (! str_contains((string) file_get_contents($path), SkillText::MARKER)) {
-            throw new RuntimeException("{$path} was not written by aibus; it is left alone.");
-        }
+        throw_unless(str_contains((string) file_get_contents($path), SkillText::MARKER), RuntimeException::class, "{$path} was not written by aibus; it is left alone.");
 
-        unlink($path);
+        File::delete($path);
         $folder = dirname($path);
         if (is_dir($folder) && count(scandir($folder)) === 2) {
             rmdir($folder);

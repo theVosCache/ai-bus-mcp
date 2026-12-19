@@ -29,9 +29,9 @@ class Api
 {
     public const VERSION = 1;
 
-    private const NAME_YOURSELF = 'Tell aibus who you are first: call bus_session with agent set to your id, <ai>@<user> (for example claude@matthijs). It becomes this connection\'s session.';
+    private const string NAME_YOURSELF = 'Tell aibus who you are first: call bus_session with agent set to your id, <ai>@<user> (for example claude@matthijs). It becomes this connection\'s session.';
 
-    private const KINDS = ['mcp', 'wait', 'tui', 'gui', 'cli'];
+    private const array KINDS = ['mcp', 'wait', 'tui', 'gui', 'cli'];
 
     /** @var array<int, Connection> */
     private array $connections = [];
@@ -262,7 +262,7 @@ class Api
 
         return array_map(fn (array $bus) => [
             ...$bus,
-            'watching' => array_values(array_column(array_filter($watchers, fn ($w) => $w['bus'] === $bus['name']), 'agent')),
+            'watching' => array_column(array_filter($watchers, fn ($w) => $w['bus'] === $bus['name']), 'agent'),
             ...($bus['remote'] !== null ? ['sync' => $this->remoteSync->state($bus['name'])] : []),
         ], $this->buses->all());
     }
@@ -883,7 +883,7 @@ class Api
      */
     private function subscribe(Connection $connection, array $params): array
     {
-        $buses = array_map(fn ($bus) => $this->buses->resolve((string) $bus), (array) ($params['buses'] ?? []));
+        $buses = array_values(array_map(fn ($bus) => $this->buses->resolve((string) $bus), (array) ($params['buses'] ?? [])));
         $connection->subscribed = $buses;
 
         return ['subscribed' => $buses === [] ? 'all' : $buses];

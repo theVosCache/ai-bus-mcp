@@ -22,10 +22,8 @@ abstract class BusTool extends Tool
     protected function call(string $method, array $params, float $timeout = 15.0): Response
     {
         try {
-            $result = app(BusConnection::class)->call($method, $params, $timeout);
-        } catch (BusException $exception) {
-            return Response::error($exception->getMessage());
-        } catch (RuntimeException $exception) {
+            $result = resolve(BusConnection::class)->call($method, $params, $timeout);
+        } catch (BusException|RuntimeException $exception) {
             return Response::error($exception->getMessage());
         }
 

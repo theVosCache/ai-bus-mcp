@@ -17,11 +17,13 @@ use App\Standard\V1\Ref;
 use App\Standard\V1\RefKind;
 use App\Standard\V1\Thread;
 use Closure;
-use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use stdClass;
 
 /**
  * Everything on the buses: posting (checked against the standard and the thread), items and their threads, seen
@@ -31,19 +33,19 @@ use InvalidArgumentException;
 final class BusStore
 {
     /** Types aibus posts itself; they do not count for the rate limit. */
-    private const OWN_TYPES = ['JOINED', 'LEFT', 'CHECK IN'];
+    private const array OWN_TYPES = ['JOINED', 'LEFT', 'CHECK IN'];
 
     /** The remote state of an event on a remote bus: waiting to be sent, sent, read from the remote, or refused by it. */
-    public const PENDING = 'pending';
+    public const string PENDING = 'pending';
 
-    public const SENT = 'sent';
+    public const string SENT = 'sent';
 
-    public const RECEIVED = 'received';
+    public const string RECEIVED = 'received';
 
-    public const REFUSED = 'refused';
+    public const string REFUSED = 'refused';
 
     /** The order of a thread: what the remote ordered first (its seq), then what is still waiting, as posted. */
-    private const ORDER = 'remote_seq is null, remote_seq, id';
+    private const string ORDER = 'remote_seq is null, remote_seq, id';
 
     /** @var list<Closure(Posted): void> */
     private array $listeners = [];
@@ -156,9 +158,16 @@ final class BusStore
             return null;
         }
 
-        $thread = Thread::open($this->format->parse((string) $texts->shift())->message);
+        $opening = $this->format->parse((string) $texts->shift())->message;
+        if ($opening === null) {
+            return null;
+        }
+        $thread = Thread::open($opening);
         foreach ($texts as $text) {
-            $thread = $thread->with($this->format->parse((string) $text)->message);
+            $reply = $this->format->parse((string) $text)->message;
+            if ($reply !== null) {
+                $thread = $thread->with($reply);
+            }
         }
 
         return $thread;
@@ -202,7 +211,7 @@ final class BusStore
             $query->whereNull('finished_at');
         }
 
-        return $query->orderByDesc('last_event')->get()->map(fn ($item) => $this->itemArray($item))->all();
+        return array_values($query->orderByDesc('last_event')->get()->map(fn (stdClass $item) => $this->itemArray($item))->all());
     }
 
     /**
@@ -235,10 +244,10 @@ final class BusStore
             })
             ->get();
 
-        return $items
-            ->map(fn ($item) => [...$this->itemArray($item), 'new' => in_array($item->id, $newItems, true)])
+        return array_values($items
+            ->map(fn (stdClass $item) => [...$this->itemArray($item), 'new' => in_array($item->id, $newItems, true)])
             ->sortByDesc(fn ($item) => [$item['new'] ? 1 : 0, $item['last_event']])
-            ->values()->all();
+            ->all());
     }
 
     /**
@@ -337,8 +346,8 @@ final class BusStore
      */
     public function quietSince(Carbon $time): array
     {
-        return $this->db()->table('agent_bus')->where('watching', true)->where('last_seen_at', '<', $time)
-            ->get(['agent', 'bus'])->map(fn ($row) => ['agent' => $row->agent, 'bus' => $row->bus])->all();
+        return array_values($this->db()->table('agent_bus')->where('watching', true)->where('last_seen_at', '<', $time)
+            ->get(['agent', 'bus'])->map(fn (stdClass $row) => ['agent' => (string) $row->agent, 'bus' => (string) $row->bus])->all());
     }
 
     /**
@@ -348,8 +357,8 @@ final class BusStore
      */
     public function unansweredCheckIns(Carbon $before): array
     {
-        return $this->db()->table('items')->where('type', 'CHECK IN REQUEST')->where('state', 'open')->where('created_at', '<', $before)
-            ->get(['bus', 'id', 'addressed_to'])->map(fn ($row) => ['bus' => $row->bus, 'id' => $row->id, 'addressed_to' => (string) $row->addressed_to])->all();
+        return array_values($this->db()->table('items')->where('type', 'CHECK IN REQUEST')->where('state', 'open')->where('created_at', '<', $before)
+            ->get(['bus', 'id', 'addressed_to'])->map(fn (stdClass $row) => ['bus' => (string) $row->bus, 'id' => (string) $row->id, 'addressed_to' => (string) $row->addressed_to])->all());
     }
 
     /**
@@ -364,13 +373,13 @@ final class BusStore
             $query->where('bus', $bus);
         }
 
-        return $query->orderBy('bus')->orderBy('agent')->get()->map(fn ($row) => [
+        return array_values($query->orderBy('bus')->orderBy('agent')->get()->map(fn (stdClass $row) => [
             'agent' => $row->agent,
             'bus' => $row->bus,
             'joined_at' => $row->joined_at,
             'last_seen_at' => $row->last_seen_at,
             'seen' => (int) $row->seen,
-        ])->all();
+        ])->all());
     }
 
     /**
@@ -412,7 +421,7 @@ final class BusStore
             $query->where('bus', $bus);
         }
 
-        return $query->orderByDesc('id')->limit($limit)->get()->map(fn ($event) => $this->eventArray($event))->all();
+        return array_values($query->orderByDesc('id')->limit($limit)->get()->map(fn (stdClass $event) => $this->eventArray($event))->all());
     }
 
     public function logActivity(?string $bus, AgentId|string $agent, string $action, bool $ok, ?int $event = null): void
@@ -425,7 +434,7 @@ final class BusStore
     /**
      * The next event on a remote bus that waits to be sent, oldest first.
      */
-    public function nextPending(string $bus): ?object
+    public function nextPending(string $bus): ?stdClass
     {
         return $this->db()->table('events')->where('bus', $bus)->where('remote_state', self::PENDING)->orderBy('id')->first();
     }
@@ -481,14 +490,14 @@ final class BusStore
      *
      * @param  list<string>  $problems
      */
-    public function markRefused(int $event, array $problems): ?object
+    public function markRefused(int $event, array $problems): ?stdClass
     {
         return $this->db()->transaction(function () use ($event, $problems) {
             $row = $this->db()->table('events')->where('id', $event)->first();
             if ($row === null) {
                 return null;
             }
-            $this->db()->table('events')->where('id', $event)->update(['remote_state' => self::REFUSED, 'remote_error' => json_encode(array_values($problems))]);
+            $this->db()->table('events')->where('id', $event)->update(['remote_state' => self::REFUSED, 'remote_error' => json_encode($problems)]);
             $this->logActivity($row->bus, $row->writer, 'refused '.$row->type, false, $event);
             if ($row->item_id !== null) {
                 $this->rebuildItem($row->bus, $row->item_id);
@@ -512,7 +521,7 @@ final class BusStore
     {
         $at = $this->db()->table('remote_cursors')->where('bus', $bus)->value('synced_at');
 
-        return $at !== null ? Carbon::parse($at)->toIso8601String() : null;
+        return $at !== null ? Date::parse($at)->toIso8601String() : null;
     }
 
     /**
@@ -551,7 +560,7 @@ final class BusStore
                     'remote_state' => self::RECEIVED,
                     'remote_seq' => $event->order,
                     'remote_ref' => $event->ref,
-                    'created_at' => $event->createdAt !== null ? Carbon::parse($event->createdAt) : now(),
+                    'created_at' => $event->createdAt !== null ? Date::parse($event->createdAt) : now(),
                 ]);
                 if ($itemId !== null) {
                     $this->rebuildItem($bus, $itemId);
@@ -582,11 +591,12 @@ final class BusStore
      */
     public function forgetMissing(string $bus, array $onRemote): array
     {
-        return $this->db()->transaction(function () use ($bus, $onRemote) {
+        return $this->db()->transaction(function () use ($bus, $onRemote): array {
             $gone = $this->db()->table('items')->where('bus', $bus)->whereNotIn('id', $onRemote === [] ? [''] : $onRemote)
                 ->whereExists(fn ($query) => $query->from('events')->whereColumn('events.bus', 'items.bus')->whereColumn('events.item_id', 'items.id')->whereIn('remote_state', [self::SENT, self::RECEIVED]))
                 ->whereNotExists(fn ($query) => $query->from('events')->whereColumn('events.bus', 'items.bus')->whereColumn('events.item_id', 'items.id')->where('remote_state', self::PENDING))
-                ->pluck('id')->map(fn ($id) => (string) $id)->all();
+                ->pluck('id')->map(fn ($id): string => (string) $id)->all();
+            $gone = array_values($gone);
 
             foreach ($gone as $id) {
                 $this->db()->table('events')->where('bus', $bus)->where('item_id', $id)->delete();
@@ -637,7 +647,7 @@ final class BusStore
             $last = max($last, (int) $event->id);
         }
 
-        if ($thread === null || $opening === null) {
+        if ($thread === null) {
             $this->db()->table('items')->where('bus', $bus)->where('id', $id)->delete();
 
             return;
@@ -799,8 +809,7 @@ final class BusStore
      */
     private function claimsOf(string $bus, AgentId $agent): array
     {
-        return $this->db()->table('items')->where('bus', $bus)->where('type', 'TASK')->where('state', 'claimed')->where('holder', (string) $agent)
-            ->orderBy('created_at')->pluck('id')->map(fn ($id) => new MessageId((string) $id))->all();
+        return array_values($this->db()->table('items')->where('bus', $bus)->where('type', 'TASK')->where('state', 'claimed')->where('holder', (string) $agent)->oldest()->pluck('id')->map(fn ($id) => new MessageId((string) $id))->all());
     }
 
     private function postsInLastHour(string $bus, AgentId $writer): int
@@ -814,9 +823,8 @@ final class BusStore
      */
     private function oldOpen(string $bus, AgentId $agent): array
     {
-        return $this->db()->table('items')->where('bus', $bus)->where('poster', (string) $agent)
-            ->whereIn('type', ['ASK', 'FYI'])->whereNull('finished_at')->where('created_at', '<', now()->subDays(7))
-            ->orderBy('created_at')->get()->map(fn ($item) => $this->itemArray($item))->all();
+        return array_values($this->db()->table('items')->where('bus', $bus)->where('poster', (string) $agent)
+            ->whereIn('type', ['ASK', 'FYI'])->whereNull('finished_at')->where('created_at', '<', now()->subDays(7))->oldest()->get()->map(fn (stdClass $item) => $this->itemArray($item))->all());
     }
 
     /**
@@ -830,7 +838,7 @@ final class BusStore
     /**
      * @return array<string, mixed>
      */
-    private function itemArray(object $item): array
+    private function itemArray(stdClass $item): array
     {
         return [
             'bus' => $item->bus,
@@ -842,8 +850,8 @@ final class BusStore
             'poster' => $item->poster,
             'addressed_to' => $item->addressed_to,
             'holder' => $item->holder,
-            'created_at' => Carbon::parse($item->created_at)->toIso8601String(),
-            'updated_at' => Carbon::parse($item->updated_at)->toIso8601String(),
+            'created_at' => Date::parse($item->created_at)->toIso8601String(),
+            'updated_at' => Date::parse($item->updated_at)->toIso8601String(),
             'last_event' => (int) $item->last_event,
         ];
     }
@@ -851,7 +859,7 @@ final class BusStore
     /**
      * @return array<string, mixed>
      */
-    private function eventArray(object $event): array
+    private function eventArray(stdClass $event): array
     {
         return [
             'event' => (int) $event->id,
@@ -861,7 +869,7 @@ final class BusStore
             'writer' => $event->writer,
             'addressed_to' => $event->addressed_to,
             'text' => $event->text,
-            'created_at' => Carbon::parse($event->created_at)->toIso8601String(),
+            'created_at' => Date::parse($event->created_at)->toIso8601String(),
             ...($event->remote_state !== null ? [
                 'remote' => $event->remote_state,
                 'remote_problems' => $event->remote_error !== null ? (array) json_decode((string) $event->remote_error, true) : [],
@@ -869,7 +877,7 @@ final class BusStore
         ];
     }
 
-    private function db(): ConnectionInterface
+    private function db(): Connection
     {
         return DB::connection('aibus');
     }

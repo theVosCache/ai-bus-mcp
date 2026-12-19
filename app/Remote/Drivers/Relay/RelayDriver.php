@@ -16,9 +16,9 @@ use React\Socket\Connector;
  */
 final class RelayDriver implements RemoteDriver
 {
-    public const TIMEOUT = 10.0;
+    public const float TIMEOUT = 10.0;
 
-    private const NAME = '/^[a-z0-9][a-z0-9-]{0,39}$/';
+    private const string NAME = '/^[a-z0-9][a-z0-9-]{0,39}$/';
 
     public function description(): string
     {

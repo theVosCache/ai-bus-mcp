@@ -7,9 +7,9 @@ namespace App\Server;
 use Closure;
 use React\EventLoop\LoopInterface;
 
-final class LoopTimers implements Timers
+final readonly class LoopTimers implements Timers
 {
-    public function __construct(private readonly LoopInterface $loop) {}
+    public function __construct(private LoopInterface $loop) {}
 
     public function after(float $seconds, Closure $callback): Closure
     {

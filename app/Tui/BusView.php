@@ -6,7 +6,7 @@ namespace App\Tui;
 
 use App\Bus\BusException;
 use App\Remote\ConnectLine;
-use Carbon\Carbon;
+use Illuminate\Support\Facades\Date;
 use InvalidArgumentException;
 use PhpTui\Term\Event\CharKeyEvent;
 use PhpTui\Term\Event\CodedKeyEvent;
@@ -226,7 +226,7 @@ final class BusView
      */
     public static function syncLine(array $sync): string
     {
-        $when = $sync['synced_at'] !== null ? Carbon::parse($sync['synced_at'])->setTimezone(date_default_timezone_get())->format('H:i:s') : 'not yet';
+        $when = $sync['synced_at'] !== null ? Date::parse($sync['synced_at'])->setTimezone(date_default_timezone_get())->format('H:i:s') : 'not yet';
         $line = "{$when} · {$sync['pending']} waiting";
 
         return $sync['error'] !== null ? "{$line} · {$sync['error']}" : $line;

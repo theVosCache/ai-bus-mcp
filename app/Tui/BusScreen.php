@@ -6,6 +6,7 @@ namespace App\Tui;
 
 use App\Bus\BusException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Date;
 use PhpTui\Term\Event\CharKeyEvent;
 use PhpTui\Term\Event\CodedKeyEvent;
 use PhpTui\Term\KeyCode;
@@ -38,20 +39,20 @@ use Throwable;
  */
 final class BusScreen
 {
-    public const TABS = ['Open', 'Closed', 'Agents', 'History', 'Buses'];
+    public const array TABS = ['Open', 'Closed', 'Agents', 'History', 'Buses'];
 
-    private const OPEN = 0;
+    private const int OPEN = 0;
 
-    private const CLOSED = 1;
+    private const int CLOSED = 1;
 
-    private const AGENTS = 2;
+    private const int AGENTS = 2;
 
-    private const HISTORY = 3;
+    private const int HISTORY = 3;
 
-    private const BUSES = 4;
+    private const int BUSES = 4;
 
     /** The states of an item that is finished (standard v1). */
-    private const FINISHED = ['done', 'cancelled', 'closed', 'merged'];
+    private const array FINISHED = ['done', 'cancelled', 'closed', 'merged'];
 
     public int $tab = 0;
 
@@ -228,7 +229,7 @@ final class BusScreen
 
     public function build(): Widget
     {
-        $body = $this->busView !== null ? $this->busView->widget() : ($this->detail !== null ? $this->detailWidget() : match ($this->tab) {
+        $body = $this->busView?->widget() ?? ($this->detail !== null ? $this->detailWidget() : match ($this->tab) {
             self::OPEN => $this->openWidget(),
             self::CLOSED => $this->closedWidget(),
             self::AGENTS => $this->agentsWidget(),
@@ -246,7 +247,7 @@ final class BusScreen
         $synced = $this->syncedAt !== null
             ? 'Last synced '.$this->syncedAt->copy()->setTimezone(date_default_timezone_get())->format('H:i:s')
             : 'Not synced yet';
-        $tabBar = TabsWidget::fromTitles(...array_map(fn (string $title) => Line::fromString($title), self::TABS))
+        $tabBar = TabsWidget::fromTitles(...array_map(Line::fromString(...), self::TABS))
             ->select($this->tab)->highlightStyle(Theme::highlight());
         $syncState = ParagraphWidget::fromString($synced.' · R: resync')->alignment(HorizontalAlignment::Right)->style(Theme::muted());
         $tabs = Theme::pane('aibus · '.($this->bus ?? 'all buses'), GridWidget::default()
@@ -483,7 +484,7 @@ final class BusScreen
     private function historyWidget(): Widget
     {
         $rows = array_map(fn (array $event) => [
-            Carbon::parse($event['created_at'])->setTimezone(date_default_timezone_get())->format('m-d H:i'), $event['bus'], $event['type'], $event['writer'],
+            Date::parse($event['created_at'])->setTimezone(date_default_timezone_get())->format('m-d H:i'), $event['bus'], $event['type'], $event['writer'],
             (string) $event['id'], strtok($event['text'], "\n") ?: '',
         ], $this->history);
 
@@ -524,7 +525,7 @@ final class BusScreen
             foreach ($item['thread'] as $index => $event) {
                 $indent = $index === 0 ? '' : '    ';
                 $colour = $this->colourOf($event['writer']);
-                $when = Carbon::parse($event['created_at'])->setTimezone(date_default_timezone_get())->format('Y-m-d H:i');
+                $when = Date::parse($event['created_at'])->setTimezone(date_default_timezone_get())->format('Y-m-d H:i');
 
                 $lines[] = Line::fromSpans(
                     Span::fromString($indent),
@@ -695,7 +696,7 @@ final class BusScreen
                 'agent' => $watcher['agent'],
                 'bus' => $watcher['bus'],
                 'session' => $sessions["{$watcher['agent']}|{$watcher['bus']}"] ?? null,
-                'last_seen' => $watcher['last_seen_at'] !== null ? $this->age(Carbon::parse($watcher['last_seen_at'])->toIso8601String()).' ago' : '',
+                'last_seen' => $watcher['last_seen_at'] !== null ? $this->age(Date::parse($watcher['last_seen_at'])->toIso8601String()).' ago' : '',
                 'holds' => $held[$watcher['agent']] ?? [],
                 'waiting' => $waiting[$watcher['agent']] ?? [],
             ];
@@ -789,7 +790,7 @@ final class BusScreen
         $zone = date_default_timezone_get();
         $day = now()->setTimezone($zone)->subDays($this->daysBack)->format('Y-m-d');
 
-        return array_values(array_filter($events, fn (array $event) => Carbon::parse($event['created_at'])->setTimezone($zone)->format('Y-m-d') === $day));
+        return array_values(array_filter($events, fn (array $event) => Date::parse($event['created_at'])->setTimezone($zone)->format('Y-m-d') === $day));
     }
 
     private function stateOrder(string $state): int
@@ -799,7 +800,7 @@ final class BusScreen
 
     private function age(string $time): string
     {
-        $minutes = (int) Carbon::parse($time)->diffInMinutes(now(), true);
+        $minutes = (int) Date::parse($time)->diffInMinutes(now(), true);
 
         return match (true) {
             $minutes < 60 => "{$minutes}m",

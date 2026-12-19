@@ -10,13 +10,13 @@ namespace App\Standard\V1;
  */
 final class StandardRules
 {
-    public const PROJECT_PATTERN = '/^[a-z0-9][a-z0-9-]{0,39}$/';
+    public const string PROJECT_PATTERN = '/^[a-z0-9][a-z0-9-]{0,39}$/';
 
-    public const TLDR_MIN = 3;
+    public const int TLDR_MIN = 3;
 
-    public const TLDR_MAX = 200;
+    public const int TLDR_MAX = 200;
 
-    public const MAX_REFS = 10;
+    public const int MAX_REFS = 10;
 
     /**
      * @return list<string> what does not follow the standard; empty when it does

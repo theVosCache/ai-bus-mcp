@@ -5,16 +5,17 @@ declare(strict_types=1);
 namespace App\Standard\V1;
 
 use InvalidArgumentException;
+use Stringable;
 
 /**
  * `<ai>@<user>`, such as `claude@matthijs`: who wrote a message or who it is addressed to. A label, not proof.
  */
-final readonly class AgentId
+final readonly class AgentId implements Stringable
 {
-    private const PATTERN = '/^([a-z][a-z0-9-]*)@([a-z][a-z0-9._-]*)$/';
+    private const string PATTERN = '/^([a-z][a-z0-9-]*)@([a-z][a-z0-9._-]*)$/';
 
     /** The AI name used for messages the person writes themselves, such as `user@matthijs` from the TUI. */
-    public const PERSON = 'user';
+    public const string PERSON = 'user';
 
     public function __construct(public string $ai, public string $user)
     {

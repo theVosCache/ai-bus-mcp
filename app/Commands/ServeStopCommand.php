@@ -8,6 +8,7 @@ use App\Bus\BusException;
 use App\Client\ServerClient;
 use App\Server\Server;
 use App\Support\Launchd;
+use Illuminate\Support\Sleep;
 use LaravelZero\Framework\Commands\Command;
 use RuntimeException;
 
@@ -42,7 +43,7 @@ class ServeStopCommand extends Command
 
         $until = microtime(true) + 5;
         while (file_exists(Server::socketPath()) && microtime(true) < $until) {
-            usleep(50_000);
+            Sleep::usleep(50_000);
         }
 
         if (file_exists(Server::socketPath())) {

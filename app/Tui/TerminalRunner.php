@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tui;
 
 use Closure;
+use Illuminate\Support\Sleep;
 use PhpTui\Term\Actions;
 use PhpTui\Term\ClearType;
 use PhpTui\Term\InformationProvider\SizeFromSttyProvider;
@@ -21,7 +22,7 @@ use PhpTui\Tui\Widget\Widget;
  */
 final class TerminalRunner
 {
-    private const SIZE_CHECK_SECONDS = 0.25;
+    private const float SIZE_CHECK_SECONDS = 0.25;
 
     private ?Terminal $terminal = null;
 
@@ -94,7 +95,7 @@ final class TerminalRunner
 
                 $event = $terminal->events()->next();
                 if ($event === null) {
-                    usleep(10_000);
+                    Sleep::usleep(10_000);
 
                     continue;
                 }

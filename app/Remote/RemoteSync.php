@@ -33,7 +33,7 @@ final class RemoteSync
     private array $queued = [];
 
     /** How often (seconds) a sync also asks the remote which threads it still has. */
-    public const CHECK_THREADS_EVERY = 300;
+    public const int CHECK_THREADS_EVERY = 300;
 
     /** @var array<string, float> when each bus last asked which threads the remote has */
     private array $threadsCheckedAt = [];
@@ -70,6 +70,7 @@ final class RemoteSync
      */
     public function syncAll(bool $checkThreads = false): PromiseInterface
     {
+        /** @var PromiseInterface<list<array<string, mixed>>> */
         return all(array_map(fn (string $bus) => $this->sync($bus, $checkThreads), $this->buses->remoteBuses()));
     }
 
@@ -141,7 +142,7 @@ final class RemoteSync
      */
     public function states(): array
     {
-        return array_map(fn (string $bus) => $this->state($bus), $this->buses->remoteBuses());
+        return array_map($this->state(...), $this->buses->remoteBuses());
     }
 
     /**

@@ -17,15 +17,15 @@ use ReflectionClass;
  */
 final class SkillText
 {
-    public const MARKER = '<!-- written by aibus skill:install; aibus replaces this file -->';
+    public const string MARKER = '<!-- written by aibus skill:install; aibus replaces this file -->';
 
-    public const DESCRIPTION = 'Use the aibus task bus to hand tasks to the user\'s other AI agents (Claude Code, Codex, Hermes), ask them questions, leave notes and ask for PR reviews, in the aibus message standard. Use it when the user mentions aibus, the bus, handing work to another agent, or an item id such as TK-A1B2C3.';
+    public const string DESCRIPTION = 'Use the aibus task bus to hand tasks to the user\'s other AI agents (Claude Code, Codex, Hermes), ask them questions, leave notes and ask for PR reviews, in the aibus message standard. Use it when the user mentions aibus, the bus, handing work to another agent, or an item id such as TK-A1B2C3.';
 
     /**
      * @param  string|null  $standardPath  where the full standard is, as the reader sees it (default: the copy in
      *                                     the home folder)
      */
-    public const WRAPPER = <<<'MARKDOWN'
+    public const string WRAPPER = <<<'MARKDOWN'
         # aibus: the task bus between your user's AI agents
 
         This is a pointer. The full aibus skill (the rules, every tool and the message standard) comes from the aibus

@@ -9,17 +9,17 @@ namespace App\Standard\V1;
  * may post what, in which state), secrets, the body size of the bus, nothing addressed to yourself and the chain
  * depth of tasks. Plain functions: what they need about the bus is passed in.
  */
-final class BusChecks
+final readonly class BusChecks
 {
     /** A task made from a task made from a task ... at most this deep. */
-    public const MAX_CHAIN_DEPTH = 3;
+    public const int MAX_CHAIN_DEPTH = 3;
 
     /**
      * The secret patterns from mdvrc's NoteChecks (copied, not shared).
      *
      * @var list<string>
      */
-    private const SECRET_PATTERNS = [
+    private const array SECRET_PATTERNS = [
         '/-----BEGIN [A-Z ]*PRIVATE KEY-----/',
         '/\bAKIA[0-9A-Z]{16}\b/',
         '/\bgh[pousr]_[A-Za-z0-9]{30,}\b/',
@@ -31,7 +31,7 @@ final class BusChecks
         '#://[^/\s:@]+:[^/\s@]{3,}@#',
     ];
 
-    public function __construct(private readonly MessageFormat $format = new MessageFormat) {}
+    public function __construct(private MessageFormat $format = new MessageFormat) {}
 
     /**
      * @param  ?Thread  $thread  the thread of the id the message carries; null when no message has that id

@@ -18,7 +18,7 @@ class RecordingInitialize extends Initialize
     public function handle(JsonRpcRequest $request, ServerContext $context): JsonRpcResponse
     {
         $name = $request->params['clientInfo']['name'] ?? null;
-        app(BusConnection::class)->setClientName(is_string($name) ? $name : null);
+        resolve(BusConnection::class)->setClientName(is_string($name) ? $name : null);
 
         return parent::handle($request, $context);
     }

@@ -10,9 +10,9 @@ use Illuminate\Contracts\Container\Container;
 /**
  * The remote drivers aibus knows (config `aibus.remote_drivers`, name => class).
  */
-final class RemoteDrivers
+final readonly class RemoteDrivers
 {
-    public function __construct(private readonly Container $container) {}
+    public function __construct(private Container $container) {}
 
     /**
      * @return list<string>

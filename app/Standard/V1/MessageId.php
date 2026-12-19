@@ -6,16 +6,17 @@ namespace App\Standard\V1;
 
 use Closure;
 use InvalidArgumentException;
+use Stringable;
 
 /**
  * The id of an opening message: a two-letter prefix per type, `-`, and 6 uppercase letters or digits (`TK-A1B2C3`).
  * Replies carry the id of the opening message they belong to.
  */
-final readonly class MessageId
+final readonly class MessageId implements Stringable
 {
-    private const PATTERN = '/^(TK|AS|FY|PR|CK)-[A-Z0-9]{6}$/';
+    private const string PATTERN = '/^(TK|AS|FY|PR|CK)-[A-Z0-9]{6}$/';
 
-    private const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    private const string ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
     public function __construct(public string $value)
     {

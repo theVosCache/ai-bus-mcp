@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace App\Skill;
 
 use App\Support\Disks;
+use InvalidArgumentException;
 
 /**
  * The message standard as aibus ships it (resources/standard/<version>, on the internal disk).
  */
 final class Standard
 {
-    public const LATEST = 1;
+    public const int LATEST = 1;
 
     /**
      * @return array<string, string> the type files by name (without .md), sorted
@@ -34,10 +35,8 @@ final class Standard
     public static function text(int $version = self::LATEST): string
     {
         $disk = Disks::internal();
-        if (! $disk->exists("standard/v{$version}/README.md")) {
-            throw new \InvalidArgumentException("aibus has no standard version {$version}.");
-        }
+        throw_unless($disk->exists("standard/v{$version}/README.md"), InvalidArgumentException::class, "aibus has no standard version {$version}.");
 
-        return trim((string) $disk->get("standard/v{$version}/README.md"))."\n\n".implode("\n\n", array_map('trim', self::typeFiles($version)))."\n";
+        return trim((string) $disk->get("standard/v{$version}/README.md"))."\n\n".implode("\n\n", array_map(trim(...), self::typeFiles($version)))."\n";
     }
 }

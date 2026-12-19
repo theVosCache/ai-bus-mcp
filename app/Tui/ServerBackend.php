@@ -8,7 +8,9 @@ use App\Bus\BusException;
 use App\Client\ServerClient;
 use App\Server\Server;
 use App\Support\Launchd;
+use Illuminate\Support\Sleep;
 use RuntimeException;
+use stdClass;
 
 /**
  * The TUI's link to the aibus server: a ServerClient for requests and a second, non-blocking connection that subscribed
@@ -51,7 +53,7 @@ final class ServerBackend implements Backend
         $socket = Server::socketPath();
         $until = microtime(true) + 5;
         while (file_exists($socket) && microtime(true) < $until) {
-            usleep(50_000);
+            Sleep::usleep(50_000);
         }
 
         if (! is_file(Launchd::plistPath())) {
@@ -68,7 +70,7 @@ final class ServerBackend implements Backend
 
                 return;
             }
-            usleep(100_000);
+            Sleep::usleep(100_000);
         }
 
         throw new RuntimeException('The aibus server did not start again. Start it with `aibus serve:start`.');
@@ -113,7 +115,7 @@ final class ServerBackend implements Backend
         }
 
         fwrite($stream, json_encode(['id' => 1, 'method' => 'hello', 'params' => ['api' => 1, 'client' => 'tui', 'name' => 'aibus tui events']])."\n");
-        fwrite($stream, json_encode(['id' => 2, 'method' => 'subscribe', 'params' => new \stdClass])."\n");
+        fwrite($stream, json_encode(['id' => 2, 'method' => 'subscribe', 'params' => new stdClass])."\n");
         stream_set_blocking($stream, false);
         $this->events = $stream;
         $this->buffer = '';

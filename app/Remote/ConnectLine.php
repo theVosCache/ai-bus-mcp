@@ -14,7 +14,7 @@ use InvalidArgumentException;
  */
 final readonly class ConnectLine
 {
-    public const PREFIX = 'aibus-remote:';
+    public const string PREFIX = 'aibus-remote:';
 
     /**
      * @param  array<string, string>  $settings
@@ -28,30 +28,20 @@ final readonly class ConnectLine
     {
         // A terminal may wrap a long line when it is copied: whitespace is never part of it.
         $line = (string) preg_replace('/\s+/', '', $line);
-        if (! str_starts_with($line, self::PREFIX)) {
-            throw new InvalidArgumentException('That is not a connect line: it starts with '.self::PREFIX.'.');
-        }
+        throw_unless(str_starts_with($line, self::PREFIX), InvalidArgumentException::class, 'That is not a connect line: it starts with '.self::PREFIX.'.');
 
         $parts = explode(':', substr($line, strlen(self::PREFIX)), 2);
-        if (count($parts) !== 2 || preg_match('/^[a-z][a-z0-9_-]*$/', $parts[0]) !== 1) {
-            throw new InvalidArgumentException('That connect line is not complete: copy the whole line again.');
-        }
+        throw_if(count($parts) !== 2 || preg_match('/^[a-z][a-z0-9_-]*$/', $parts[0]) !== 1, InvalidArgumentException::class, 'That connect line is not complete: copy the whole line again.');
         [$driver, $payload] = $parts;
 
         $json = preg_match('/^[A-Za-z0-9_-]+$/', $payload) === 1 ? base64_decode(strtr($payload, '-_', '+/'), true) : false;
         $settings = $json === false ? null : json_decode($json, true);
-        if (! is_array($settings) || array_is_list($settings) && $settings !== []) {
-            throw new InvalidArgumentException('That connect line is not complete: copy the whole line again.');
-        }
+        throw_if(! is_array($settings) || array_is_list($settings) && $settings !== [], InvalidArgumentException::class, 'That connect line is not complete: copy the whole line again.');
         foreach ($settings as $key => $value) {
-            if (! is_string($key) || ! is_string($value)) {
-                throw new InvalidArgumentException('That connect line is not complete: copy the whole line again.');
-            }
+            throw_if(! is_string($key) || ! is_string($value), InvalidArgumentException::class, 'That connect line is not complete: copy the whole line again.');
         }
-        $settings = array_filter(array_map('trim', $settings), fn (string $value) => $value !== '');
-        if ($settings === []) {
-            throw new InvalidArgumentException('That connect line has no settings in it.');
-        }
+        $settings = array_filter(array_map(trim(...), $settings), fn (string $value) => $value !== '');
+        throw_if($settings === [], InvalidArgumentException::class, 'That connect line has no settings in it.');
 
         return new self($driver, $settings);
     }

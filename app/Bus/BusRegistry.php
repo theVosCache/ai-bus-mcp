@@ -7,17 +7,18 @@ namespace App\Bus;
 use App\Remote\BusRemote;
 use App\Remote\RemoteDrivers;
 use App\Standard\V1\BusKind;
-use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
+use stdClass;
 
 /**
  * The configured buses (the `buses` table). `local` exists from the start and is the default until another is set.
  */
-final class BusRegistry
+final readonly class BusRegistry
 {
-    private const NAME = '/^[a-z0-9][a-z0-9-]{0,39}$/';
+    private const string NAME = '/^[a-z0-9][a-z0-9-]{0,39}$/';
 
-    public function __construct(private readonly RemoteDrivers $drivers) {}
+    public function __construct(private RemoteDrivers $drivers) {}
 
     /**
      * The buses; a remote bus with its driver and where it lives (never a secret).
@@ -26,14 +27,14 @@ final class BusRegistry
      */
     public function all(): array
     {
-        return $this->db()->table('buses')->orderBy('name')->get()
-            ->map(fn ($row) => [
-                'name' => $row->name,
+        return array_values($this->db()->table('buses')->orderBy('name')->get()
+            ->map(fn (stdClass $row) => [
+                'name' => (string) $row->name,
                 'default' => (bool) $row->is_default,
-                'remote' => $row->remote,
+                'remote' => $row->remote === null ? null : (string) $row->remote,
                 'kind' => $row->remote === null ? 'local' : 'remote',
                 'where' => $row->remote === null ? null : $this->where($row),
-            ])->values()->all();
+            ])->all());
     }
 
     /**
@@ -47,7 +48,7 @@ final class BusRegistry
         }
         $settings = json_decode((string) $row->remote_settings, true);
 
-        return new BusRemote($row->name, (string) $row->remote, is_array($settings) ? array_map('strval', $settings) : [], (string) $row->remote_handle);
+        return new BusRemote($row->name, (string) $row->remote, is_array($settings) ? array_map(strval(...), $settings) : [], (string) $row->remote_handle);
     }
 
     /**
@@ -55,7 +56,7 @@ final class BusRegistry
      */
     public function remoteBuses(): array
     {
-        return $this->db()->table('buses')->whereNotNull('remote')->orderBy('name')->pluck('name')->map(fn ($name) => (string) $name)->all();
+        return array_values($this->db()->table('buses')->whereNotNull('remote')->orderBy('name')->pluck('name')->map(fn ($name) => (string) $name)->all());
     }
 
     /**
@@ -82,12 +83,12 @@ final class BusRegistry
         return $this->db()->table('events')->where('bus', $name)->exists();
     }
 
-    private function where(object $row): string
+    private function where(stdClass $row): string
     {
         try {
             $settings = json_decode((string) $row->remote_settings, true);
 
-            return $row->remote.': '.$this->drivers->get((string) $row->remote)->where(is_array($settings) ? array_map('strval', $settings) : [], (string) $row->name);
+            return $row->remote.': '.$this->drivers->get((string) $row->remote)->where(is_array($settings) ? array_map(strval(...), $settings) : [], (string) $row->name);
         } catch (BusException) {
             return (string) $row->remote.' (driver not installed)';
         }
@@ -174,7 +175,7 @@ final class BusRegistry
         });
     }
 
-    private function db(): ConnectionInterface
+    private function db(): Connection
     {
         return DB::connection('aibus');
     }

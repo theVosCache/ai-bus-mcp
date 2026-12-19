@@ -39,7 +39,7 @@ final readonly class Draft
             project: isset($params['project']) && $params['project'] !== '' ? (string) $params['project'] : null,
             body: (string) ($params['body'] ?? ''),
             to: isset($params['to']) && $params['to'] !== '' ? (string) $params['to'] : null,
-            refs: array_values(array_filter(array_map(fn ($ref) => preg_replace('/^- /', '', trim((string) $ref)), (array) $refs), 'strlen')),
+            refs: array_values(array_filter(array_map(fn ($ref): string => (string) preg_replace('/^- /', '', trim((string) $ref)), (array) $refs), fn (string $ref): bool => $ref !== '')),
             replyTo: isset($params['id']) && $params['id'] !== '' ? strtoupper((string) $params['id']) : null,
         );
     }

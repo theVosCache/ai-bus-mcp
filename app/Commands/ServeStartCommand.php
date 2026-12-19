@@ -20,7 +20,7 @@ class ServeStartCommand extends Command
     {
         Database::open();
         StandardCopy::sync();
-        $server = app(Server::class);
+        $server = resolve(Server::class);
 
         try {
             $server->start();

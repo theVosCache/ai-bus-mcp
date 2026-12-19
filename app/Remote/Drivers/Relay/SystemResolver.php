@@ -21,7 +21,7 @@ use function React\Promise\resolve;
  */
 final class SystemResolver implements ResolverInterface
 {
-    private const LOCAL = '/\.(test|localhost|local)$/i';
+    private const string LOCAL = '/\.(test|localhost|local)$/i';
 
     private ?ResolverInterface $dns = null;
 
@@ -44,6 +44,11 @@ final class SystemResolver implements ResolverInterface
             : resolve($ip);
     }
 
+    /**
+     * @param  string  $domain
+     * @param  int  $type
+     * @return PromiseInterface<array<mixed>>
+     */
     public function resolveAll($domain, $type): PromiseInterface
     {
         if (filter_var($domain, FILTER_VALIDATE_IP) === false && preg_match(self::LOCAL, (string) $domain) !== 1) {

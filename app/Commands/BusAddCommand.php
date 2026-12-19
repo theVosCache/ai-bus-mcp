@@ -53,7 +53,7 @@ class BusAddCommand extends Command
         }
 
         $drivers = $this->request('remote.drivers');
-        $wanted = collect($drivers['drivers'] ?? [])->firstWhere('name', $driver);
+        $wanted = collect((array) ($drivers['drivers'] ?? []))->firstWhere('name', $driver);
         if ($wanted === null) {
             $this->error("'{$driver}' is not a remote driver. Drivers: ".implode(', ', array_column($drivers['drivers'] ?? [], 'name')).'.');
 
