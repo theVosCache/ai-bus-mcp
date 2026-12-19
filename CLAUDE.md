@@ -59,11 +59,11 @@ app/Aibus/
   version tag, else the next patch as `-dev`) plus a build number by the date rule, `0.4.1-dev+2026.12.19.2`; the
   binary is `./builds/aibus` (not in git). The last build number is in `builds/.build-number`, which is committed.
 - **Releases** use semantic versions (`0.1.0`), like the relay. A version tag on master runs
-  `.github/workflows/release.yml`: tests, builds the PHAR with the tag as its version and publishes a GitHub release
-  with it (a tag that is not a version is refused). Its notes are the tag's section of `CHANGELOG.md`, so first move
-  the `[Unreleased]` notes under `## [<version>] - <date>` (and add its link at the bottom), commit, then tag. Keep
-  `[Unreleased]` up to date with every user-facing change. (Phase 4 moves the workflow to the gateway's, with
-  `aibus build` and the build number committed back.)
+  `.github/workflows/release.yml` (the gateway's flow, PHP 8.3): tests, `php aibus build` (the tag as version, plus
+  the build number), a smoke test of the PHAR, a GitHub release with it (a tag that is not a version or not on
+  master is refused), and the new `builds/.build-number` committed back to master (pull after a release). Its notes
+  are the tag's section of `CHANGELOG.md`, so first move the `[Unreleased]` notes under `## [<version>] - <date>`
+  (and add its link at the bottom), commit, then tag. Keep `[Unreleased]` up to date with every user-facing change.
 - `aibus self-update` is the common package's (GitHub releases API, asset `aibus`, SHA-256 digest checked, only
   newer versions); `App\Aibus\Lifecycle\StopServiceAfterUpdate` connects to the server before the swap and stops it
   after. Laravel Zero's own command is removed in `config/commands.php`.

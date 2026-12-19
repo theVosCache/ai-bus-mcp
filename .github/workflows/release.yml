@@ -1,9 +1,9 @@
 name: Release the PHAR
 
-# Pushing a version tag (such as 0.1.0, semantic versioning) tests aibus, builds the PHAR with the tag as its version
-# and publishes it as a GitHub release: the asset `aibus`, with that version's section of CHANGELOG.md as the notes.
-# Only tags on master are released. Run it by hand (Actions → Release the PHAR → Run workflow) to build the PHAR as a
-# download without releasing anything; that build's version is the date and run number, as for a local build.
+# Pushing a version tag (such as 0.1.0, semantic versioning) on master tests aibus, builds the PHAR (its version is
+# the tag, with the date rule as build number) and publishes it as a GitHub release: the asset `aibus`, with that
+# version's section of CHANGELOG.md as the notes. `aibus self-update` downloads it.
+# Run it by hand to build the PHAR as a download without releasing anything.
 on:
   push:
     tags:
@@ -37,13 +37,13 @@ jobs:
             fi
             echo "VERSION=${version}" >> "$GITHUB_ENV"
           else
-            echo "VERSION=$(date -u +%Y.%m.%d).${GITHUB_RUN_NUMBER}-dev" >> "$GITHUB_ENV"
+            echo "VERSION=" >> "$GITHUB_ENV"
           fi
 
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.4'
+          php-version: '8.3'
           extensions: pdo_sqlite, sqlite3, mbstring, pcntl, posix, sockets
           ini-values: phar.readonly=0
           coverage: none
@@ -55,13 +55,13 @@ jobs:
         run: ./vendor/bin/pest
 
       - name: Build the PHAR
-        run: php aibus app:build --build-version="${VERSION}" --no-interaction
+        run: php aibus build
 
       - name: Check the PHAR
         run: |
           set -euo pipefail
-          ./builds/aibus --version | tee /dev/stderr | grep -qF "${VERSION}"
-          # A fresh home: everything but setup and help refuses until setup ran.
+          ./builds/aibus --version | tee /dev/stderr | grep -qF "Aibus ${VERSION}"
+          # A fresh home: everything but setup, build and help refuses until setup ran.
           export HOME="$(mktemp -d)"
           refused="$(./builds/aibus item:list 2>&1 || true)"
           grep -q 'not set up yet' <<< "${refused}"
@@ -73,7 +73,7 @@ jobs:
         if: github.ref_type != 'tag'
         uses: actions/upload-artifact@v4
         with:
-          name: aibus-${{ env.VERSION }}
+          name: aibus
           path: builds/aibus
           retention-days: 7
 
@@ -92,3 +92,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${GITHUB_REF_NAME}" builds/aibus --title "aibus ${VERSION}" --notes-file notes.md --verify-tag
+
+      # The build raised builds/.build-number; commit it to master, so the next build (here or local) counts on from
+      # it instead of repeating the number. master may have moved since the tag: the commit goes on its latest state.
+      - name: Commit the build number
+        if: github.ref_type == 'tag'
+        run: |
+          set -euo pipefail
+          number="$(cat builds/.build-number)"
+          git fetch --quiet origin master
+          git checkout --quiet -B master origin/master
+          printf '%s\n' "${number}" > builds/.build-number
+          if git diff --quiet -- builds/.build-number; then
+            echo "builds/.build-number is already ${number}."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add builds/.build-number
+          git commit --quiet -m "chore: build number ${number} (${GITHUB_REF_NAME}) [skip ci]"
+          git push --quiet origin master
