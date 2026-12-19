@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Aibus\Lifecycle;
 
 use App\Aibus\Bus\BusException;
-use App\Client\ServerClient;
+use App\Aibus\Client\BusClient;
 use RuntimeException;
 use TheVosCache\McpSuite\Common\Update\AfterUpdate;
 use Throwable;
@@ -16,7 +16,7 @@ use Throwable;
  */
 final class StopServiceAfterUpdate implements AfterUpdate
 {
-    private ?ServerClient $client = null;
+    private ?BusClient $client = null;
 
     private bool $stopped = false;
 
@@ -27,7 +27,7 @@ final class StopServiceAfterUpdate implements AfterUpdate
         class_exists(RuntimeException::class);
 
         try {
-            $client = new ServerClient(['client' => 'cli', 'name' => 'aibus self-update'], autostart: false);
+            $client = new BusClient(['client' => 'cli', 'name' => 'aibus self-update'], autostart: false);
             $client->call('status');
             $this->client = $client;
         } catch (Throwable) {
@@ -37,7 +37,7 @@ final class StopServiceAfterUpdate implements AfterUpdate
 
     public function afterSwap(): void
     {
-        if (! $this->client instanceof ServerClient) {
+        if (! $this->client instanceof BusClient) {
             return;
         }
         try {

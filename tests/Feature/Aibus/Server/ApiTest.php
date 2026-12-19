@@ -3,42 +3,43 @@
 declare(strict_types=1);
 
 use App\Aibus\Bus\BusException;
-use App\Server\Api;
-use App\Server\Connection;
+use Tests\Support\InProcessApi;
+use TheVosCache\McpSuite\Service\Server\Connection;
 
 beforeEach(function () {
     useBusDatabase();
     config(['aibus.person' => 'matthijs']);
-    $this->api = app(Api::class);
+    $this->api = new InProcessApi;
     $this->pushed = [];
-    $this->next = 1;
     $this->connect = function (string $kind, ?string $ai = null) {
-        $id = $this->next++;
-        $connection = new Connection($id, function (array $payload) use ($id) {
-            $this->pushed[$id][] = $payload;
+        $box = new ArrayObject;
+        $connection = $this->api->connect($kind, $ai, function (array $payload) use ($box) {
+            $this->pushed[$box['id']][] = $payload;
         });
-        $this->api->connected($connection);
-        $this->api->handle($connection, 'hello', ['api' => 1, 'client' => $kind, 'name' => 'test', 'ai' => $ai]);
+        $box['id'] = $connection->id;
 
         return $connection;
     };
     $this->call = fn (Connection $connection, string $method, array $params = []) => $this->api->handle($connection, $method, $params);
 });
 
-it('says hello with the agent and a default session for an AI', function () {
-    $connection = new Connection(99, fn () => null);
-    $hello = $this->api->handle($connection, 'hello', ['api' => 1, 'client' => 'mcp', 'ai' => 'claude']);
+it('says hello with API version 2, then gives an AI its agent and a default session with session.open', function () {
+    $connection = $this->api->open();
+    $hello = $this->api->handle($connection, 'hello', ['client' => 'mcp', 'name' => 'test']);
+    $opened = $this->api->handle($connection, 'session.open', ['ai' => 'claude']);
 
-    expect($hello)->toMatchArray(['api' => 1, 'person' => 'matthijs', 'agent' => 'claude@matthijs'])
-        ->and($hello['session'])->toStartWith('s-');
+    expect($hello)->toMatchArray(['api' => 2])
+        ->and($opened)->toMatchArray(['person' => 'matthijs', 'agent' => 'claude@matthijs'])
+        ->and($opened['session'])->toStartWith('s-')
+        ->and($connection->attributes['default_session'])->toBe($opened['session']);
 });
 
 it('refuses requests before hello, unknown kinds and other API versions', function () {
-    $connection = new Connection(1, fn () => null);
+    $connection = $this->api->open();
 
-    expect(fn () => $this->api->handle($connection, 'status', []))->toThrow(BusException::class, 'Send hello first')
+    expect(fn () => $this->api->handle($connection, 'status', []))->toThrow(BusException::class, 'Say hello first')
         ->and(fn () => $this->api->handle($connection, 'hello', ['client' => 'robot']))->toThrow(BusException::class, 'Unknown client kind')
-        ->and(fn () => $this->api->handle($connection, 'hello', ['api' => 2, 'client' => 'cli']))->toThrow(BusException::class, 'API version 1');
+        ->and(fn () => $this->api->handle($connection, 'hello', ['api' => 1, 'client' => 'mcp', 'ai' => 'claude']))->toThrow(BusException::class, 'speaks API version 2, not 1');
 });
 
 it('hands a task over between two AI sessions watching local', function () {
@@ -104,11 +105,11 @@ it('posts LEFT with the claims for every session when a connection closes', func
     $task = ($this->call)($claude, 'message.post', ['type' => 'TASK', 'project' => 'webshop-api', 'tldr' => 'Add a health check', 'body' => 'Do it.']);
     ($this->call)($codex, 'message.reply', ['id' => $task['id'], 'type' => 'CLAIM', 'project' => 'webshop-api', 'tldr' => 'Mine']);
 
-    $this->api->disconnected($codex);
+    $this->api->disconnect($codex);
 
     $last = ($this->call)($claude, 'history', ['limit' => 1])['events'][0];
     expect($last['text'])->toBe("🤖 LEFT - codex@matthijs\nCLAIMS:\n- {$task['id']}")
-        ->and($this->api->sessions())->toHaveCount(1);
+        ->and($this->api->state()->sessions)->toHaveCount(1);
 });
 
 it('lets an agent add a bus, but not remove one or post JOINED itself', function () {
@@ -141,26 +142,21 @@ it('pushes events to subscribers', function () {
 
 it('resumes sessions after a restart without a second JOINED', function () {
     $claude = ($this->connect)('mcp', 'claude');
-    $session = $claude->defaultSession;
+    $session = $claude->attributes['default_session'];
     ($this->call)($claude, 'watch', ['bus' => 'local']);
 
-    $restarted = app()->make(Api::class);
-    $again = new Connection(50, fn () => null);
-    $restarted->connected($again);
-    $restarted->handle($again, 'hello', ['client' => 'mcp', 'ai' => 'claude']);
-    $resumed = $restarted->handle($again, 'session.resume', ['sessions' => [['id' => $session, 'watching' => ['local'], 'default' => true]]]);
+    $restarted = InProcessApi::restarted();
+    $again = $restarted->connect('mcp');
+    $resumed = $restarted->handle($again, 'session.resume', ['ai' => 'claude', 'sessions' => [['id' => $session, 'watching' => ['local'], 'default' => true]]]);
 
     expect($resumed['sessions'][0])->toBe(['id' => $session, 'agent' => 'claude@matthijs', 'watching' => ['local']])
         ->and(collect($restarted->handle($again, 'history', [])['events'])->where('type', 'JOINED'))->toHaveCount(1);
 });
 
 it('lets an AI the server does not know name itself with session.open', function () {
-    $unknown = new Connection(70, fn () => null);
-    $this->api->connected($unknown);
-    $hello = $this->api->handle($unknown, 'hello', ['client' => 'mcp', 'name' => '']);
+    $unknown = $this->api->connect('mcp', name: '');
 
-    expect($hello)->not->toHaveKey('session')
-        ->and(fn () => $this->api->handle($unknown, 'inbox', []))->toThrow(BusException::class, 'Tell aibus who you are first');
+    expect(fn () => $this->api->handle($unknown, 'inbox', []))->toThrow(BusException::class, 'Tell aibus who you are first');
 
     $session = $this->api->handle($unknown, 'session.open', ['agent' => 'claude@matthijs']);
     expect($session['agent'])->toBe('claude@matthijs');
@@ -172,17 +168,13 @@ it('lets an AI the server does not know name itself with session.open', function
 });
 
 it('takes the person part from the agent the AI names', function () {
-    $unknown = new Connection(71, fn () => null);
-    $this->api->connected($unknown);
-    $this->api->handle($unknown, 'hello', ['client' => 'mcp']);
+    $unknown = $this->api->connect('mcp');
 
     expect($this->api->handle($unknown, 'session.open', ['agent' => 'codex@pieter'])['agent'])->toBe('codex@pieter');
 });
 
 it('refuses an agent id that is not one, or is the person', function (string $agent) {
-    $unknown = new Connection(72, fn () => null);
-    $this->api->connected($unknown);
-    $this->api->handle($unknown, 'hello', ['client' => 'mcp']);
+    $unknown = $this->api->connect('mcp');
 
     expect(fn () => $this->api->handle($unknown, 'session.open', ['agent' => $agent]))->toThrow(BusException::class);
 })->with(['claude', 'Claude@Matthijs', 'user@matthijs', 'claude@matthijs, codex@matthijs']);
@@ -191,9 +183,7 @@ it('keeps the refusal for a named agent: one session per AI on a bus', function 
     $known = ($this->connect)('mcp', 'claude');
     $this->api->handle($known, 'watch', ['bus' => 'local']);
 
-    $unknown = new Connection(73, fn () => null);
-    $this->api->connected($unknown);
-    $this->api->handle($unknown, 'hello', ['client' => 'mcp']);
+    $unknown = $this->api->connect('mcp');
     $this->api->handle($unknown, 'session.open', ['agent' => 'claude@matthijs']);
 
     expect(fn () => $this->api->handle($unknown, 'watch', ['bus' => 'local']))->toThrow(BusException::class, 'already watches');

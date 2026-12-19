@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Server;
+namespace App\Aibus\Server;
 
 use App\Aibus\Standard\V1\AgentId;
 

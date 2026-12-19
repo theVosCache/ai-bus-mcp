@@ -7,8 +7,6 @@ parameters:
         - app
     # Copies that the packages replace on this branch (refactor/packages-layout); each line goes with its file.
     excludePaths:
-        - app/Client/ServerClient.php       # phase 2: the service package's ServiceClient
-        - app/Server/Server.php             # phase 2: the service package's SocketServer
         - app/Aibus/Tui/BusScreen.php       # phase 3: TabbedViewer
         - app/Aibus/Tui/BusView.php         # phase 3: TabbedViewer
         - app/Aibus/Tui/TerminalRunner.php  # phase 3: the TUI package

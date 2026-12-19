@@ -5,20 +5,19 @@ declare(strict_types=1);
 namespace App\Aibus\Tui;
 
 use App\Aibus\Bus\BusException;
-use App\Client\ServerClient;
-use App\Server\Server;
-use App\Support\Launchd;
+use App\Aibus\Client\BusClient;
+use App\Aibus\Server\AibusService;
 use Illuminate\Support\Sleep;
 use RuntimeException;
 use stdClass;
 
 /**
- * The TUI's link to the aibus server: a ServerClient for requests and a second, non-blocking connection that subscribed
+ * The TUI's link to the aibus server: a BusClient for requests and a second, non-blocking connection that subscribed
  * to every event.
  */
 final class ServerBackend implements Backend
 {
-    private readonly ServerClient $client;
+    private readonly BusClient $client;
 
     /** @var resource|null */
     private $events = null;
@@ -27,7 +26,7 @@ final class ServerBackend implements Backend
 
     public function __construct()
     {
-        $this->client = new ServerClient(['client' => 'tui', 'name' => 'aibus tui']);
+        $this->client = new BusClient(['client' => 'tui', 'name' => 'aibus tui']);
         $this->client->hello();
         $this->subscribe();
     }
@@ -50,14 +49,14 @@ final class ServerBackend implements Backend
         }
         $this->events = null;
 
-        $socket = Server::socketPath();
+        $socket = AibusService::socketFile();
         $until = microtime(true) + 5;
         while (file_exists($socket) && microtime(true) < $until) {
             Sleep::usleep(50_000);
         }
 
-        if (! is_file(Launchd::plistPath())) {
-            ServerClient::startServer();
+        if (! is_file(AibusService::launchAgentPlist())) {
+            BusClient::startServer();
         }
 
         $until = microtime(true) + 10;
@@ -107,14 +106,14 @@ final class ServerBackend implements Backend
 
     private function subscribe(): void
     {
-        $stream = @stream_socket_client('unix://'.Server::socketPath(), $errno, $error, 2);
+        $stream = @stream_socket_client('unix://'.AibusService::socketFile(), $errno, $error, 2);
         if ($stream === false) {
             $this->events = null;
 
             return;
         }
 
-        fwrite($stream, json_encode(['id' => 1, 'method' => 'hello', 'params' => ['api' => 1, 'client' => 'tui', 'name' => 'aibus tui events']])."\n");
+        fwrite($stream, json_encode(['id' => 1, 'method' => 'hello', 'params' => ['api' => AibusService::API, 'client' => 'tui', 'name' => 'aibus tui events']])."\n");
         fwrite($stream, json_encode(['id' => 2, 'method' => 'subscribe', 'params' => new stdClass])."\n");
         stream_set_blocking($stream, false);
         $this->events = $stream;

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "423a78f3f6fbad7886bdd7d1cbaf8b08",
+    "content-hash": "b9aa04ea2e9c6c813bd37e38f5c16972",
     "packages": [
         {
             "name": "brick/math",
@@ -7831,6 +7831,61 @@
                 "issues": "https://github.com/theVosCache/mcp-suite-package-common/issues"
             },
             "time": "2026-12-16T19:02:18+00:00"
+        },
+        {
+            "name": "thevoscache/mcp-suite-service",
+            "version": "0.2.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/theVosCache/mcp-suite-package-service.git",
+                "reference": "e0843faaa10d87db094e9a562be06103a7a99610"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/theVosCache/mcp-suite-package-service/zipball/e0843faaa10d87db094e9a562be06103a7a99610",
+                "reference": "e0843faaa10d87db094e9a562be06103a7a99610",
+                "shasum": ""
+            },
+            "require": {
+                "illuminate/console": "^13.0",
+                "illuminate/support": "^13.0",
+                "php": "^8.3",
+                "react/event-loop": "^1.5",
+                "react/socket": "^1.16",
+                "symfony/process": "^7.4 || ^8.0"
+            },
+            "require-dev": {
+                "laravel/pint": "^1.33",
+                "orchestra/testbench": "^11.4",
+                "pestphp/pest": "^4.7"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "TheVosCache\\McpSuite\\Service\\ServiceServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "TheVosCache\\McpSuite\\Service\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "The base backend service of an mcp-suite tool: one process per user that owns the data, a Unix socket, and the API standard every client of the tool uses.",
+            "support": {
+                "source": "https://github.com/theVosCache/mcp-suite-package-service/tree/0.2.0",
+                "issues": "https://github.com/theVosCache/mcp-suite-package-service/issues"
+            },
+            "time": "2026-12-19T08:42:40+00:00"
         },
         {
             "name": "vlucas/phpdotenv",

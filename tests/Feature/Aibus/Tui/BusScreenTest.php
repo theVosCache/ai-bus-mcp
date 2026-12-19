@@ -13,27 +13,19 @@ use App\Aibus\Standard\V1\MessageType;
 use App\Aibus\Tui\Backend;
 use App\Aibus\Tui\BusScreen;
 use App\Aibus\Tui\TickResult;
-use App\Server\Api;
-use App\Server\Connection;
 use PhpTui\Term\Event\CharKeyEvent;
 use PhpTui\Term\Event\CodedKeyEvent;
 use PhpTui\Term\KeyCode;
 use PhpTui\Term\KeyModifiers;
 use Tests\Support\ApiBackend;
 use Tests\Support\FakeRelay;
+use Tests\Support\InProcessApi;
 
 beforeEach(function () {
     useBusDatabase();
     config(['aibus.person' => 'matthijs']);
-    $this->api = app(Api::class);
-    $this->next = 1;
-    $this->ai = function (string $ai) {
-        $connection = new Connection($this->next++, fn () => null);
-        $this->api->connected($connection);
-        $this->api->handle($connection, 'hello', ['client' => 'mcp', 'ai' => $ai]);
-
-        return $connection;
-    };
+    $this->api = new InProcessApi;
+    $this->ai = fn (string $ai) => $this->api->connect('mcp', $ai);
     $this->claude = ($this->ai)('claude');
     $this->codex = ($this->ai)('codex');
     $this->api->handle($this->codex, 'watch', ['bus' => 'local']);
@@ -136,9 +128,7 @@ it('shows the history one day at a time', function () {
 });
 
 it('shows two sessions of one AI on different buses, and what waits for an agent', function () {
-    $user = new Connection(500, fn () => null);
-    $this->api->connected($user);
-    $this->api->handle($user, 'hello', ['client' => 'cli']);
+    $user = $this->api->connect('cli');
     $this->api->handle($user, 'bus.add', ['name' => 'second']);
     $other = ($this->ai)('codex');
     $this->api->handle($other, 'watch', ['bus' => 'second']);
@@ -147,7 +137,7 @@ it('shows two sessions of one AI on different buses, and what waits for an agent
 
     $text = ($this->text)();
     expect(substr_count($text, 'codex@matthijs'))->toBeGreaterThanOrEqual(2)
-        ->and($text)->toContain($this->codex->defaultSession)->toContain($other->defaultSession)
+        ->and($text)->toContain($this->codex->attributes['default_session'])->toContain($other->attributes['default_session'])
         ->toContain("local/{$this->task['id']}");
 });
 
@@ -164,9 +154,7 @@ it('adds a bus, makes it the default and removes it', function () {
 });
 
 it('picks a bus with b', function () {
-    $user = new Connection(500, fn () => null);
-    $this->api->connected($user);
-    $this->api->handle($user, 'hello', ['client' => 'cli']);
+    $user = $this->api->connect('cli');
     $this->api->handle($user, 'bus.add', ['name' => 'second']);
     $this->screen->tick();
 
@@ -254,7 +242,7 @@ it('shows a thread as separate messages: who and when on top, an empty line betw
 });
 
 it('restarts the server on S after y', function () {
-    $backend = new ApiBackend($this->api, 950);
+    $backend = new ApiBackend($this->api);
     $screen = new BusScreen($backend);
 
     $screen->handle(CharKeyEvent::new('S'));
@@ -371,8 +359,8 @@ it('shows where each bus lives and a remote bus\'s sync state, and syncs the rem
     app()->instance(FakeRelay::class, $relay);
     app()->forgetInstance(RemoteSync::class);
     app()->forgetInstance(BusStore::class);
-    $api = app()->make(Api::class);
-    $backend = new ApiBackend($api, 960);
+    $api = InProcessApi::restarted();
+    $backend = new ApiBackend($api);
     $backend->call('bus.add', ['name' => 'team', 'remote' => 'relay', 'settings' => ['url' => 'https://relay.example.com', 'token' => 'token-1234']]);
     $screen = new BusScreen($backend);
     foreach ([KeyCode::Tab, KeyCode::Tab, KeyCode::Tab, KeyCode::Tab] as $key) {
@@ -392,15 +380,13 @@ it('marks a message the remote refused in the thread', function () {
     app()->instance(FakeRelay::class, $relay);
     app()->forgetInstance(RemoteSync::class);
     app()->forgetInstance(BusStore::class);
-    $api = app()->make(Api::class);
-    $backend = new ApiBackend($api, 970);
+    $api = InProcessApi::restarted();
+    $backend = new ApiBackend($api);
     $backend->call('bus.add', ['name' => 'team', 'remote' => 'relay', 'settings' => ['url' => 'https://relay.example.com', 'token' => 'token-1234']]);
     $relay->pushFromElsewhere('team', (new MessageFormat)->render(new Message(MessageType::Task, project: 'webshop-api', tldr: 'Add a health check', body: 'Do it.', signer: AgentId::parse('claude@anna'), id: new MessageId('TK-FFFFFF'))), 'anna');
     $backend->call('bus.sync');
     $relay->pushFromElsewhere('team', (new MessageFormat)->render(new Message(MessageType::Claim, project: 'webshop-api', tldr: 'Mine', signer: AgentId::parse('codex@anna'), id: new MessageId('TK-FFFFFF'))), 'anna');
-    $codex = new Connection(971, fn () => null);
-    $api->connected($codex);
-    $api->handle($codex, 'hello', ['client' => 'mcp', 'ai' => 'codex']);
+    $codex = $api->connect('mcp', 'codex');
     $api->handle($codex, 'message.reply', ['bus' => 'team', 'id' => 'TK-FFFFFF', 'type' => 'CLAIM', 'tldr' => 'I take it']);
 
     $screen = new BusScreen($backend);
@@ -411,7 +397,7 @@ it('marks a message the remote refused in the thread', function () {
 });
 
 it('makes the Bus column as wide as the longest bus name', function () {
-    $backend = new ApiBackend($this->api, 980);
+    $backend = new ApiBackend($this->api);
     $backend->call('bus.add', ['name' => 'relay-team-for-everyone']);
     $fyi = $this->api->handle($this->claude, 'message.post', ['bus' => 'relay-team-for-everyone', 'type' => 'FYI', 'tldr' => 'Staging is down']);
 

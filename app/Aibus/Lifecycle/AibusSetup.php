@@ -6,10 +6,9 @@ namespace App\Aibus\Lifecycle;
 
 use App\Aibus\Bus\BusException;
 use App\Aibus\Bus\Storage\Database;
+use App\Aibus\Client\BusClient;
+use App\Aibus\Server\AibusService;
 use App\Aibus\Standard\V1\AgentId;
-use App\Client\ServerClient;
-use App\Server\Server;
-use App\Support\Launchd;
 use Illuminate\Console\Command;
 use Illuminate\Support\Sleep;
 use RuntimeException;
@@ -105,14 +104,14 @@ final class AibusSetup implements SetupDefinition
             } catch (BusException|RuntimeException) {
                 // It stopped already.
             }
-            $this->waitFor(fn (): bool => ! file_exists(Server::socketPath()), 5);
+            $this->waitFor(fn (): bool => ! file_exists(AibusService::socketFile()), 5);
         }
 
-        if (! is_file(Launchd::plistPath())) {
+        if (! is_file(AibusService::launchAgentPlist())) {
             // The flag is saved only when setup succeeded; the server this run starts may already run.
-            ServerClient::startServer(['AIBUS_SETUP_EXECUTED' => 'true']);
+            BusClient::startServer(['AIBUS_SETUP_EXECUTED' => 'true']);
         }
-        if (! $this->waitFor(fn (): bool => file_exists(Server::socketPath()), 10)) {
+        if (! $this->waitFor(fn (): bool => file_exists(AibusService::socketFile()), 10)) {
             $command->error('The aibus server did not start. Try `aibus serve:start` to see why.');
 
             return false;
@@ -130,9 +129,9 @@ final class AibusSetup implements SetupDefinition
         return true;
     }
 
-    private function client(bool $autostart): ServerClient
+    private function client(bool $autostart): BusClient
     {
-        return new ServerClient(['client' => 'cli', 'name' => 'aibus setup'], autostart: $autostart);
+        return new BusClient(['client' => 'cli', 'name' => 'aibus setup'], autostart: $autostart);
     }
 
     /**

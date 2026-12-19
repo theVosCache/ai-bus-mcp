@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace Tests\Support;
 
 use App\Aibus\Tui\Backend;
-use App\Server\Api;
-use App\Server\Connection;
+use TheVosCache\McpSuite\Service\Server\Connection;
 
 /**
- * The TUI's backend on an in-process Api: requests as a tui client, events collected from its subscription.
+ * The TUI's backend on the in-process aibus service: requests as a tui client, events collected from its subscription.
  */
 final class ApiBackend implements Backend
 {
@@ -21,13 +20,11 @@ final class ApiBackend implements Backend
     /** How often the screen asked to restart the server. */
     public int $restarts = 0;
 
-    public function __construct(private readonly Api $api, int $id = 900)
+    public function __construct(private readonly InProcessApi $api)
     {
-        $this->connection = new Connection($id, function (array $payload) {
+        $this->connection = $api->connect('tui', push: function (array $payload) {
             $this->queue[] = $payload;
-        });
-        $api->connected($this->connection);
-        $api->handle($this->connection, 'hello', ['client' => 'tui', 'name' => 'test tui']);
+        }, name: 'test tui');
         $api->handle($this->connection, 'subscribe', []);
     }
 

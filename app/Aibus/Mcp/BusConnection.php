@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Aibus\Mcp;
 
-use App\Client\ServerClient;
+use App\Aibus\Client\BusClient;
 use RuntimeException;
 use TheVosCache\McpSuite\Common\Setup\SetupGuard;
 
@@ -16,7 +16,7 @@ class BusConnection
 {
     private ?string $clientName = null;
 
-    private ?ServerClient $client = null;
+    private ?BusClient $client = null;
 
     public function setClientName(?string $name): void
     {
@@ -62,10 +62,10 @@ class BusConnection
         return $this->client->hello();
     }
 
-    private function newClient(): ServerClient
+    private function newClient(): BusClient
     {
         throw_unless(resolve(SetupGuard::class)->isSetUp(), RuntimeException::class, 'aibus is not set up yet: ask your user to run `aibus setup`.');
 
-        return new ServerClient(array_filter(['client' => 'mcp', 'name' => $this->clientName ?? 'mcp', 'ai' => $this->ai()], fn ($value) => $value !== null));
+        return new BusClient(array_filter(['client' => 'mcp', 'name' => $this->clientName ?? 'mcp', 'ai' => $this->ai()], fn ($value) => $value !== null));
     }
 }

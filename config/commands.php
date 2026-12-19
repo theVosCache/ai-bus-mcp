@@ -15,6 +15,7 @@ use LaravelZero\Framework\Components\Updater\SelfUpdateCommand;
 use NunoMaduro\LaravelConsoleSummary\SummaryCommand;
 use Symfony\Component\Console\Command\DumpCompletionCommand;
 use Symfony\Component\Console\Command\HelpCommand;
+use TheVosCache\McpSuite\Service\Commands\StopCommand;
 
 return [
 
@@ -105,6 +106,8 @@ return [
     'remove' => [
         // The common package's self-update replaces Laravel Zero's own.
         SelfUpdateCommand::class,
+        // aibus keeps its own serve:stop: it refuses while the launchd agent would start the service again.
+        StopCommand::class,
     ],
 
 ];

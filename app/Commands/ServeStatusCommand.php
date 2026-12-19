@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
-use App\Client\ServerClient;
-use App\Server\Server;
+use App\Aibus\Client\BusClient;
+use App\Aibus\Server\AibusService;
 use LaravelZero\Framework\Commands\Command;
 use RuntimeException;
 
@@ -18,10 +18,10 @@ class ServeStatusCommand extends Command
     public function handle(): int
     {
         try {
-            $status = (new ServerClient(['client' => 'cli', 'name' => 'aibus serve:status'], autostart: false))->call('status');
+            $status = (new BusClient(['client' => 'cli', 'name' => 'aibus serve:status'], autostart: false))->call('status');
         } catch (RuntimeException) {
             if ($this->option('json')) {
-                $this->line((string) json_encode(['running' => false, 'socket' => Server::socketPath()]));
+                $this->line((string) json_encode(['running' => false, 'socket' => AibusService::socketFile()]));
             } else {
                 $this->line('The aibus server is not running.');
             }

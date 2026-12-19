@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace App\Commands;
 
 use App\Aibus\Bus\BusException;
-use App\Client\ServerClient;
-use App\Server\Server;
-use App\Support\Launchd;
+use App\Aibus\Client\BusClient;
+use App\Aibus\Server\AibusService;
 use Illuminate\Support\Sleep;
 use LaravelZero\Framework\Commands\Command;
 use RuntimeException;
@@ -20,13 +19,13 @@ class ServeStopCommand extends Command
 
     public function handle(): int
     {
-        if (is_file(Launchd::plistPath())) {
+        if (is_file(AibusService::launchAgentPlist())) {
             $this->error('The aibus server runs as a launchd service, which starts it again. Stop it with `aibus service:uninstall`.');
 
             return self::FAILURE;
         }
 
-        $client = new ServerClient(['client' => 'cli', 'name' => 'aibus serve:stop'], autostart: false);
+        $client = new BusClient(['client' => 'cli', 'name' => 'aibus serve:stop'], autostart: false);
 
         try {
             $client->call('server.stop');
@@ -42,11 +41,11 @@ class ServeStopCommand extends Command
         $client->close();
 
         $until = microtime(true) + 5;
-        while (file_exists(Server::socketPath()) && microtime(true) < $until) {
+        while (file_exists(AibusService::socketFile()) && microtime(true) < $until) {
             Sleep::usleep(50_000);
         }
 
-        if (file_exists(Server::socketPath())) {
+        if (file_exists(AibusService::socketFile())) {
             $this->error('The aibus server did not stop within 5 seconds.');
 
             return self::FAILURE;

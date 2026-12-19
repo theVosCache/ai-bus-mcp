@@ -1,6 +1,6 @@
 <?php
 
-use App\Server\Server;
+use App\Aibus\Server\AibusService;
 use Symfony\Component\Process\Process;
 
 beforeEach(function () {
@@ -11,7 +11,7 @@ beforeEach(function () {
 });
 
 afterEach(function () {
-    if (file_exists(Server::socketPath())) {
+    if (file_exists(AibusService::socketFile())) {
         try {
             serverClient()->call('server.stop');
         } catch (Throwable) {
@@ -108,5 +108,5 @@ it('tells an AI that aibus is not set up, on the MCP connection', function () {
     $process->run();
 
     expect($process->getOutput())->toContain('aibus is not set up yet: ask your user to run `aibus setup`.')
-        ->and(file_exists(Server::socketPath()))->toBeFalse();
+        ->and(file_exists(AibusService::socketFile()))->toBeFalse();
 });

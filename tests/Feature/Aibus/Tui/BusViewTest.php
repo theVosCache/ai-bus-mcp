@@ -6,13 +6,13 @@ use App\Aibus\Bus\BusRegistry;
 use App\Aibus\Remote\ConnectLine;
 use App\Aibus\Remote\RemoteSync;
 use App\Aibus\Tui\BusScreen;
-use App\Server\Api;
 use PhpTui\Term\Event\CharKeyEvent;
 use PhpTui\Term\Event\CodedKeyEvent;
 use PhpTui\Term\KeyCode;
 use PhpTui\Term\KeyModifiers;
 use Tests\Support\ApiBackend;
 use Tests\Support\FakeRelay;
+use Tests\Support\InProcessApi;
 
 beforeEach(function () {
     useBusDatabase();
@@ -20,7 +20,7 @@ beforeEach(function () {
     $this->relay = new FakeRelay('matthijs', ['team', 'ops']);
     app()->instance(FakeRelay::class, $this->relay);
     app()->forgetInstance(RemoteSync::class);
-    $this->backend = new ApiBackend(app(Api::class), 990);
+    $this->backend = new ApiBackend(new InProcessApi);
     $this->backend->call('bus.add', ['name' => 'team', 'remote' => 'relay', 'settings' => ['url' => 'https://relay.example.com', 'token' => 'first-token-1111']]);
     $this->backend->call('bus.add', ['name' => 'ops']);
 

@@ -10,11 +10,10 @@ use App\Aibus\Standard\V1\Message;
 use App\Aibus\Standard\V1\MessageFormat;
 use App\Aibus\Standard\V1\MessageId;
 use App\Aibus\Standard\V1\MessageType;
-use App\Server\Api;
-use App\Server\Connection;
-use App\Server\Deferred;
-use App\Server\ManualTimers;
 use Tests\Support\FakeRelay;
+use Tests\Support\InProcessApi;
+use TheVosCache\McpSuite\Service\Server\Connection;
+use TheVosCache\McpSuite\Service\Server\Deferred;
 
 const TOKEN = 'relay-token-abcdefgh-9876';
 
@@ -40,20 +39,12 @@ beforeEach(function () {
     $this->relay = new FakeRelay('matthijs', ['team']);
     config(['aibus.remote_drivers' => ['relay' => FakeRelay::class]]);
     app()->instance(FakeRelay::class, $this->relay);
-    $this->timers = new ManualTimers;
-    $this->api = app(Api::class);
-    $this->api->useTimers($this->timers);
+    $this->api = new InProcessApi;
+    $this->timers = $this->api->timers;
     $this->events = [];
-    $this->next = 1;
-    $this->connect = function (string $kind, ?string $ai = null) {
-        $connection = new Connection($this->next++, function (array $payload) {
-            $this->events[] = $payload;
-        });
-        $this->api->connected($connection);
-        $this->api->handle($connection, 'hello', ['client' => $kind, 'ai' => $ai]);
-
-        return $connection;
-    };
+    $this->connect = fn (string $kind, ?string $ai = null) => $this->api->connect($kind, $ai, function (array $payload) {
+        $this->events[] = $payload;
+    });
     $this->call = fn (Connection $connection, string $method, array $params = []) => $this->api->handle($connection, $method, $params);
 
     $this->user = ($this->connect)('cli');
@@ -76,16 +67,13 @@ it('sends a post on a relay bus at once and answers with the relay\'s order', fu
 
 it('brings a task from another laptop in as a new item and rings the doorbell', function () {
     ($this->call)($this->codex, 'watch', ['bus' => 'team']);
-    $waiting = ($this->call)(($this->connect)('wait'), 'wait', ['session' => $this->codex->defaultSession]);
-    $rung = null;
-    $waiting->bind(function (array $answer) use (&$rung) {
-        $rung = $answer;
-    });
+    $waiting = ($this->call)(($this->connect)('wait'), 'wait', ['session' => $this->codex->attributes['default_session']]);
+    [$rung] = InProcessApi::watch($waiting);
 
     $this->relay->pushFromElsewhere('team', relayText(MessageType::Task, 'claude@matthijs', 'TK-AAAAAA', to: 'codex@matthijs'), 'matthijs');
     ($this->call)($this->user, 'bus.sync', ['bus' => 'team']);
 
-    expect($rung)->toBe(['agent' => 'codex@matthijs', 'new' => [['bus' => 'team', 'id' => 'TK-AAAAAA']]])
+    expect($rung())->toBe(['agent' => 'codex@matthijs', 'new' => [['bus' => 'team', 'id' => 'TK-AAAAAA']]])
         ->and(($this->call)($this->codex, 'message.get', ['bus' => 'team', 'id' => 'TK-AAAAAA'])['state'])->toBe('open');
 });
 
@@ -295,15 +283,12 @@ it('sends a reply under the remote\'s ref of its opening message', function () {
 });
 
 it('answers later when the relay has not answered yet', function () {
-    $answer = (fn () => $this->later(\React\Promise\resolve(['x' => 1])->then(fn () => (new React\Promise\Deferred)->promise()), 5.0, fn () => ['timed' => 'out']))->call($this->api);
-    $result = null;
-    $answer->bind(function (array $value) use (&$result) {
-        $result = $value;
-    });
+    $answer = (fn () => $this->later(\React\Promise\resolve(['x' => 1])->then(fn () => (new React\Promise\Deferred)->promise()), 5.0, fn () => ['timed' => 'out']))->call($this->api->state());
+    [$result] = InProcessApi::watch($answer);
 
-    expect($answer)->toBeInstanceOf(Deferred::class)->and($result)->toBeNull();
+    expect($answer)->toBeInstanceOf(Deferred::class)->and($result())->toBeNull();
     $this->timers->fire();
-    expect($result)->toBe(['timed' => 'out']);
+    expect($result())->toBe(['timed' => 'out']);
 });
 
 it('wakes the waiting agent whose queued claim the relay refused later', function () {
@@ -313,17 +298,14 @@ it('wakes the waiting agent whose queued claim the relay refused later', functio
 
     $this->relay->online = false;
     ($this->call)($this->codex, 'message.reply', ['bus' => 'team', 'id' => 'TK-GGGGGG', 'type' => 'CLAIM', 'tldr' => 'I take it']);
-    $waiting = ($this->call)(($this->connect)('wait'), 'wait', ['session' => $this->codex->defaultSession]);
-    $rung = null;
-    $waiting->bind(function (array $answer) use (&$rung) {
-        $rung = $answer;
-    });
+    $waiting = ($this->call)(($this->connect)('wait'), 'wait', ['session' => $this->codex->attributes['default_session']]);
+    [$rung] = InProcessApi::watch($waiting);
 
     $this->relay->online = true;
     $this->relay->pushFromElsewhere('team', relayText(MessageType::Claim, 'codex@anna', 'TK-GGGGGG', 'Mine'), 'anna');
     ($this->call)($this->user, 'bus.sync', ['bus' => 'team']);
 
-    expect($rung)->toBe(['agent' => 'codex@matthijs', 'new' => [['bus' => 'team', 'id' => 'TK-GGGGGG', 'refused' => true]]]);
+    expect($rung())->toBe(['agent' => 'codex@matthijs', 'new' => [['bus' => 'team', 'id' => 'TK-GGGGGG', 'refused' => true]]]);
 });
 
 it('still reads what is new when the relay keeps refusing a push for another reason than the message', function () {

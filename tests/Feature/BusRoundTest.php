@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Aibus\Tui\ServerBackend;
+use Symfony\Component\Process\Process;
 use Tests\Support\McpProcess;
 
 beforeEach(function () {
@@ -85,4 +87,32 @@ it('posts LEFT when a session process is killed', function () {
     usleep(500_000);
 
     expect(serverClient()->call('history', ['limit' => 1])['events'][0]['text'])->toBe('🤖 LEFT - codex@matthijs');
+});
+
+it('serves two MCP sessions, aibus wait and the TUI at once, and a post wakes the wait', function () {
+    $claude = aiSession('claude-code');
+    $codex = aiSession('codex-mcp-client');
+    $tui = new ServerBackend;
+    $watch = $codex->tool('bus_watch', ['bus' => 'local']);
+    $claude->tool('bus_watch', ['bus' => 'local']);
+
+    $wait = new Process([PHP_BINARY, base_path('aibus'), 'wait', '--session='.substr($watch['wait_command'], strlen('aibus wait --session=')), '--timeout=20'], base_path(), ['AIBUS_HOME' => config('aibus.home')]);
+    $wait->start();
+    usleep(500_000);
+    expect($wait->isRunning())->toBeTrue();
+
+    $task = $claude->tool('bus_post', ['type' => 'TASK', 'project' => 'webshop-api', 'tldr' => 'Add a health check', 'body' => 'Do it.', 'to' => 'codex@matthijs']);
+    $wait->wait();
+
+    $events = [];
+    $until = microtime(true) + 3;
+    while (! in_array('message.posted', array_column($events, 'event'), true) && microtime(true) < $until) {
+        usleep(20_000);
+        $events = [...$events, ...$tui->events()];
+    }
+
+    expect(trim($wait->getOutput()))->toBe("aibus: 1 new for codex@matthijs: local/{$task['id']}")
+        ->and($wait->getExitCode())->toBe(0)
+        ->and(array_column($events, 'event'))->toContain('message.posted')
+        ->and(count($tui->call('status')['sessions']))->toBe(2);
 });
