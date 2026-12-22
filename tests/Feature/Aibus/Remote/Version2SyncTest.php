@@ -272,6 +272,19 @@ it('leaves a CHECK IN REQUEST alone that was answered already, and still wakes w
         ->and($rung()['new'])->toBe([['bus' => 'team', 'id' => 'TK-AAAAAA']]);
 });
 
+it('syncs on over a broken CHECK IN REQUEST on version 1, as 0.5.0 did', function () {
+    ($this->add)();
+    ($this->call)($this->codex, 'watch', ['bus' => 'team']);
+    ($this->call)($this->codex, 'seen', ['bus' => 'team']);
+    [$rung] = InProcessApi::watch(($this->call)($this->api->connect('wait'), 'wait', ['session' => $this->codex->attributes['default_session']]));
+    // The id of a task: it opens no thread, so there is no item.
+    ($this->raw)("🤖 CHECK IN REQUEST\nADDRESSED TO: codex@matthijs".($this->sign)('claude@anna', 'TK-CCCCCC'), v2: false);
+    ($this->raw)("🤖 TASK - x - A task\nDo it.".($this->sign)('claude@anna', 'TK-AAAAAA'), v2: false);
+
+    expect(($this->sync)()['error'])->toBeNull()
+        ->and($rung()['new'])->toBe([['bus' => 'team', 'id' => 'TK-AAAAAA']]);
+});
+
 it('answers no CHECK IN REQUEST that breaks the standard', function () {
     $this->relay->standard['team'] = Version::V2;
     ($this->add)();

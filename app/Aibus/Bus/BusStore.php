@@ -237,6 +237,11 @@ final class BusStore
         ];
     }
 
+    public function isAnswered(string $bus, string $id): bool
+    {
+        return $this->db()->table('items')->where('bus', $bus)->where('id', $id)->where('state', ItemState::Answered->value)->exists();
+    }
+
     /**
      * Items on a bus, newest first. Without filters: everything that is not finished.
      *
