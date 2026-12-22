@@ -31,8 +31,9 @@ use TheVosCache\McpSuite\Abms\V1\TypeRules;
  * marks and who watches which bus. Only the server uses it; the server is the only writer, so a claim is decided here
  * in one transaction.
  *
- * It writes and reads version 1 of the message standard only (the package's V1\MessageFormat): a text in version 2 is
- * read as version 1 too, so its signature is wrong and it is skipped. Version 2 comes with a version per bus.
+ * It writes and reads version 1 of the message standard only (the package's V1\MessageFormat). A text in version 2 is read as
+ * version 1 too: its signature is wrong then, so it is skipped; a JOINED or LEFT has none and is kept. Version 2 comes with
+ * a version per bus.
  */
 final class BusStore
 {
