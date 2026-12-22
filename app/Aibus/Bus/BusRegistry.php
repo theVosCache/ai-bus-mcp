@@ -6,10 +6,10 @@ namespace App\Aibus\Bus;
 
 use App\Aibus\Remote\BusRemote;
 use App\Aibus\RemoteDrivers\RemoteDrivers;
-use App\Aibus\Standard\V1\BusKind;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use stdClass;
+use TheVosCache\McpSuite\Abms\BusKind;
 
 /**
  * The configured buses (the `buses` table). `local` exists from the start and is the default until another is set.

@@ -8,7 +8,7 @@ use App\Aibus\Bus\BusStore;
 use App\Aibus\Bus\Draft;
 use App\Aibus\Bus\Posted;
 use App\Aibus\Bus\Storage\Database;
-use App\Aibus\Standard\V1\AgentId;
+use TheVosCache\McpSuite\Abms\AgentId;
 
 beforeEach(function () {
     useBusDatabase();

@@ -5,11 +5,6 @@ declare(strict_types=1);
 use App\Aibus\Bus\BusException;
 use App\Aibus\Bus\BusStore;
 use App\Aibus\Remote\RemoteSync;
-use App\Aibus\Standard\V1\AgentId;
-use App\Aibus\Standard\V1\Message;
-use App\Aibus\Standard\V1\MessageFormat;
-use App\Aibus\Standard\V1\MessageId;
-use App\Aibus\Standard\V1\MessageType;
 use App\Aibus\Tui\AibusScreen;
 use App\Aibus\Tui\Backend;
 use PhpTui\Term\Event\CharKeyEvent;
@@ -19,6 +14,11 @@ use PhpTui\Term\KeyModifiers;
 use Tests\Support\ApiBackend;
 use Tests\Support\FakeRelay;
 use Tests\Support\InProcessApi;
+use TheVosCache\McpSuite\Abms\AgentId;
+use TheVosCache\McpSuite\Abms\Message;
+use TheVosCache\McpSuite\Abms\MessageId;
+use TheVosCache\McpSuite\Abms\MessageType;
+use TheVosCache\McpSuite\Abms\V1\MessageFormat;
 use TheVosCache\McpSuite\Tui\TickResult;
 
 beforeEach(function () {

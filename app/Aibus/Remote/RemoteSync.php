@@ -8,10 +8,10 @@ use App\Aibus\Bus\BusException;
 use App\Aibus\Bus\BusRegistry;
 use App\Aibus\Bus\BusStore;
 use App\Aibus\RemoteDrivers\RemoteDrivers;
-use App\Aibus\Standard\V1\MessageFormat;
 use Closure;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
+use TheVosCache\McpSuite\Abms\V1\MessageFormat;
 use Throwable;
 
 use function React\Promise\all;

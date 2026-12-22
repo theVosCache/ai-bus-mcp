@@ -17,8 +17,7 @@ return RectorConfig::configure()
         LaravelSetList::LARAVEL_IF_HELPERS,
     ])
     ->withSkip([
-        // The standard is plain PHP without the framework (a test checks it): no Laravel helpers or facades there.
         // throw_if() takes the exception as it is: not with a nullable one, and the analysis loses the narrowing.
-        ThrowIfRector::class => [__DIR__.'/app/Aibus/Standard', __DIR__.'/app/Aibus/Remote/RemoteSync.php'],
+        ThrowIfRector::class => [__DIR__.'/app/Aibus/Remote/RemoteSync.php'],
     ])
     ->withImportNames(removeUnusedImports: true);

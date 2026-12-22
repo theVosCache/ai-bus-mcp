@@ -6,7 +6,7 @@ can hand tasks to each other, ask questions and leave notes. It has several name
 to a remote such as a Slack channel. The design is `docs/PLAN.md`; each phase is a file in `docs/plan/` with what it
 needs before it starts and how it is validated. Read both before building a feature.
 
-Status: phases 0, 1 and 2 are done: the standard as code (`app/Aibus/Standard/V1`), the server (`aibus serve:start`), local
+Status: phases 0, 1 and 2 are done: the standard as code (the ABMS package), the server (`aibus serve:start`), local
 buses in SQLite, sessions and watching, the MCP bus tools and the CLI. Phase 2.5 is built: the skill (`aibus skill:show`,
 `skill:install`, `standard`, `bus_standard`). Phase 3 is built: the doorbell (`aibus wait`,
 `bus_wait`), automatic `CHECK IN`, the watching rules and `service:install`. Phase 4 is built: `aibus tui`. The relay
@@ -34,7 +34,6 @@ app/Aibus/
                   events), RemoteAnswers, Session, and the API methods in handler classes (`Methods/`)
   Client/         BusClient: the blocking client on the service package's ServiceClient
   Bus/            BusStore, BusRegistry, Draft, Posted and the SQLite schema steps (`Storage/`)
-  Standard/V1/    the standard as code (plain PHP, no framework)
   Remote/         what aibus works with for a remote bus: Remote, RemoteSync, BusRemote, ConnectLine, value objects
   RemoteDrivers/  the driver contract (RemoteDriver, RemoteDrivers, DriverSetting) and the drivers (`Relay/`)
   Skill/          the skill and standard files
@@ -68,7 +67,7 @@ app/Aibus/
   newer versions); `App\Aibus\Lifecycle\StopServiceAfterUpdate` connects to the server before the swap and stops it
   after. Laravel Zero's own command is removed in `config/commands.php`.
 - `.github/workflows/tests.yml` runs `composer check` (Pint, Larastan level 8, Rector) and Pest on PHP 8.3, 8.4 and
-  8.5 for every push to master and every PR. Rector leaves `app/Aibus/Standard` and `RemoteSync` without `throw_if`.
+  8.5 for every push to master and every PR. Rector leaves `RemoteSync` without `throw_if`.
 - `box.json` must list only directories that exist; `vendor` goes in through a `finder` with `exclude-dev-files`, so
   the PHAR holds no Pest, PHPStan, Rector or Mockery. `docs/` is developer notes and is never part of the build.
 - The PHAR's command list shows only aibus's own commands plus `mcp:inspector`/`mcp:start`: `config/commands.php`
@@ -182,16 +181,13 @@ app/Aibus/
 - Tests: `tests/Feature/Aibus/Mcp/McpServerTest.php` uses the package's helpers (`BusServer::tools()`, `BusServer::tool(...)`)
   plus a real `mcp:start bus` process (`callThroughMcp()` in `tests/Pest.php`).
 
-## The standard as code (`app/Aibus/Standard/V1`)
-- Plain PHP with `declare(strict_types=1)`: no framework, files, database or network (a test checks it). What the
-  checks need about the bus is passed in (`BusKind`, the `Thread`, the depth of a referenced task).
-- `MessageType` (types, id prefixes, which replies a thread allows), `Message`, `AgentId`, `MessageId`, `Ref`;
-  `MessageFormat` renders and parses (`ParsedMessage`: standard, not standard, or a person's message);
-  `StandardRules` (one message on its own), `Thread` (states and who may post what), `BusChecks` (all of it plus
-  secrets, body size, self-address, chain depth). Problems are plain sentences for the AI.
-- A later version of the standard gets its own namespace (`V2`); aibus keeps reading the older ones.
-- Test fixtures are made up (`tests/Support/StandardFixtures.php`), one per type file; a test fails when a type file in
-  `docs/standard/v1/types/` has none.
+## The standard as code (the ABMS package)
+- The rules are in `thevoscache/mcp-suite-abms` (`packages/abms` in the workspace), shared with the relay server: how a
+  message is written and read, `Thread` (states and who may post what) and `BusChecks`. aibus holds no copy (a test checks
+  it); a rule changes in the package. The text of the standard stays here, in `docs/standard/`.
+- aibus is on version 1: it uses `V1\MessageFormat`, not the package's `MessageFormat`, which also reads version 2.
+- Test messages, one per type: the package's `Testing\V1Messages`. A test fails when a type file in `docs/standard/v1/types/`
+  has none.
 
 ## Conventions
 - PHP 8.3 to 8.5: `config.platform.php` is 8.3.0; no 8.4-only language features (Rector's PHP 8.3 set). PSR-12 via

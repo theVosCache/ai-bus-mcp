@@ -7,7 +7,7 @@ namespace App\Aibus\Server\Methods;
 use App\Aibus\Bus\BusException;
 use App\Aibus\Server\BusState;
 use App\Aibus\Server\Session;
-use App\Aibus\Standard\V1\AgentId;
+use TheVosCache\McpSuite\Abms\AgentId;
 use TheVosCache\McpSuite\Service\Server\Call;
 
 /**

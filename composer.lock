@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "1269eeac5ade50aaee7fb342287c8258",
+    "content-hash": "104f2eb0c297d90289c1a9efcb99f16e",
     "packages": [
         {
             "name": "brick/math",
@@ -8199,6 +8199,73 @@
             ],
             "time": "2026-12-16T07:48:08+00:00",
             "published-time": "2026-12-16T08:31:21+00:00"
+        },
+        {
+            "name": "thevoscache/mcp-suite-abms",
+            "version": "0.2.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/theVosCache/mcp-suite-package-abms.git",
+                "reference": "f6189d3d6c4c46bbd28327a0929dfb7eb5a99f8b"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/theVosCache/mcp-suite-package-abms/zipball/f6189d3d6c4c46bbd28327a0929dfb7eb5a99f8b",
+                "reference": "f6189d3d6c4c46bbd28327a0929dfb7eb5a99f8b",
+                "shasum": ""
+            },
+            "require": {
+                "ext-mbstring": "*",
+                "php": "^8.3"
+            },
+            "require-dev": {
+                "laravel/pint": "^1.33",
+                "pestphp/pest": "^4.7",
+                "phpstan/phpstan": "^2.1",
+                "rector/rector": "^2.0"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "TheVosCache\\McpSuite\\Abms\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Tests\\": "tests/"
+                }
+            },
+            "scripts": {
+                "lint": [
+                    "pint --test"
+                ],
+                "fix": [
+                    "pint"
+                ],
+                "analyse": [
+                    "phpstan analyse --memory-limit=1G"
+                ],
+                "refactor": [
+                    "rector --dry-run"
+                ],
+                "check": [
+                    "@lint",
+                    "@analyse",
+                    "@refactor"
+                ],
+                "test": [
+                    "pest"
+                ]
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "The AI Bus Messaging Standard (ABMS) as code: reading, writing and checking the messages of an aibus bus, in every version.",
+            "support": {
+                "source": "https://github.com/theVosCache/mcp-suite-package-abms/tree/0.2.0",
+                "issues": "https://github.com/theVosCache/mcp-suite-package-abms/issues"
+            },
+            "time": "2026-12-22T15:34:06+00:00"
         },
         {
             "name": "thevoscache/mcp-suite-common",
