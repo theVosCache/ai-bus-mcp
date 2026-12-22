@@ -22,7 +22,7 @@ class BusStandard extends Tool
     public function handle(Request $request): Response
     {
         try {
-            return Response::text(Standard::text($request->integer('version', Standard::LATEST)));
+            return Response::text(Standard::text(Standard::version($request->get('version'))));
         } catch (InvalidArgumentException $exception) {
             return Response::error($exception->getMessage());
         }

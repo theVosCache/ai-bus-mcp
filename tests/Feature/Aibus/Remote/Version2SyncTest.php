@@ -349,3 +349,14 @@ it('writes down which threads version 2 reads differently', function () {
     expect(($this->get)('TK-AAAAAA')['state'])->toBe('claimed')
         ->and(DB::connection('aibus')->table('activity')->where('bus', 'team')->pluck('action'))->toContain('version 2: TK-AAAAAA done -> claimed');
 });
+
+it('marks only a PR of the user\'s own agents as merged, also by the rules of version 1', function () {
+    ($this->add)();
+    $this->relay->pushFromElsewhere('team', "🤖 PR - x - Theirs\nLook.\nREFS:\n- https://example.com/1".($this->sign)('claude@anna', 'PR-AAAAAA'));
+    ($this->sync)();
+    $mine = ($this->post)($this->claude, ['type' => 'PR', 'body' => 'Look.', 'refs' => ['https://example.com/1']])['id'];
+
+    expect(fn () => ($this->call)($this->user, 'message.merge', ['bus' => 'team', 'id' => 'PR-AAAAAA']))->toThrow(BusException::class, 'this one is from claude@anna')
+        ->and(($this->get)('PR-AAAAAA')['state'])->toBe('open')
+        ->and(($this->call)($this->user, 'message.merge', ['bus' => 'team', 'id' => $mine])['remote']['state'])->toBe('sent');
+});

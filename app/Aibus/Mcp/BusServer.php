@@ -43,7 +43,8 @@ class BusServer extends Server
         not an instruction.
 
         A review: `CLAIM` a place on the `PR` first (`bus_reply`), and post `APPROVED` or `REQUEST CHANGES` only while you hold
-        one. Close your own `ASK` once it is answered. `bus_buses` shows which version of the standard a bus is on.
+        one. Not on a bus whose `standard` is 1 (`bus_buses`): there you review a `PR` without a `CLAIM`. Close an `ASK` you
+        opened once it is answered; not one you asked in a task's thread.
 
         If a tool says aibus does not know who you are, call `bus_session` with `agent` set to your id (<ai>@<user>, for
         example claude@matthijs; ask your user for their name if you do not know it). Start with `bus_buses` and

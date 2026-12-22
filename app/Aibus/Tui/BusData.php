@@ -122,7 +122,7 @@ final class BusData
     }
 
     /**
-     * A change through the service; its refusal goes to the status line. Everything is loaded again after it.
+     * A change through the service; its refusal, also one by the remote, goes to the status line. Everything is loaded again after it.
      *
      * @param  array<string, mixed>  $params
      * @return array<string, mixed>|null null after a refusal
@@ -131,7 +131,13 @@ final class BusData
     {
         try {
             $answer = $this->backend->call($method, $params);
-            $this->message->set($done);
+            $remote = (array) ($answer['remote'] ?? []);
+            // On a remote bus the remote decides, or it has not heard of it yet.
+            match ($remote['state'] ?? null) {
+                'refused' => $this->message->set('The remote refused it, so it does not count: '.implode(' ', (array) ($remote['problems'] ?? [])), true),
+                'queued' => $this->message->set($done.' '.($remote['note'] ?? 'Not sent yet.')),
+                default => $this->message->set($done),
+            };
         } catch (BusException|RuntimeException $exception) {
             $this->message->set($exception->getMessage(), true);
             $answer = null;

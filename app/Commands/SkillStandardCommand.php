@@ -18,7 +18,7 @@ class SkillStandardCommand extends Command
     public function handle(): int
     {
         try {
-            $text = Standard::text((int) ($this->option('standard-version') ?? Standard::LATEST));
+            $text = Standard::text(Standard::version($this->option('standard-version')));
         } catch (InvalidArgumentException $exception) {
             $this->error($exception->getMessage());
 

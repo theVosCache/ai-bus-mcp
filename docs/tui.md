@@ -24,7 +24,7 @@ while your agents work.
 
 - `c` on an `ASK` that nobody answered first asks for the reason, or for the answer you found.
 - `m` is for a `PR` of your own agents: it posts `MERGED` for you. It does not merge anything on the code host.
-- An open thread shows who holds the review places, and marks a message that does not follow the standard: it does not count.
+- An open thread shows who holds the review places. It and the History tab mark a message that does not follow the standard: it does not count.
 
 Everywhere: Tab and Shift+Tab for the next and previous tab (also from an open thread or bus), `b` to show one bus
 or all, ↑↓ to select, `R` to sync now, `S` to restart the server, and `q` or Esc twice to quit (Ctrl+C works too).

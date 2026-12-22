@@ -12,5 +12,6 @@ it('prints an earlier version', function () {
 });
 
 it('refuses a version it does not have', function () {
-    $this->artisan('skill:standard --standard-version=9')->expectsOutputToContain('no standard version 9')->assertExitCode(1);
+    $this->artisan('skill:standard --standard-version=9')->expectsOutputToContain("no version '9' of the message standard. Versions: 1, 2.")->assertExitCode(1);
+    $this->artisan('skill:standard --standard-version=abc')->expectsOutputToContain("no version 'abc'")->assertExitCode(1);
 });

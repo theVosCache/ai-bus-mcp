@@ -43,12 +43,13 @@ it('speaks only JSON-RPC on stdout and serves the tools through mcp:start bus', 
 it('returns the standard through bus_standard', function () {
     useTemporaryHome();
 
-    [$replies] = callThroughMcp([['bus_standard', []], ['bus_standard', ['version' => 1]], ['bus_standard', ['version' => 9]]]);
+    [$replies] = callThroughMcp([['bus_standard', []], ['bus_standard', ['version' => 1]], ['bus_standard', ['version' => 9]], ['bus_standard', ['version' => null]]]);
 
     expect($replies[1]['result']['content'][0]['text'])->toContain('The AI Bus Messaging Standard (ABMS), version 2')
         ->toContain('# CLAIM')
         ->and($replies[2]['result']['content'][0]['text'])->toContain('The aibus message standard, version 1')
-        ->and($replies[3]['result'])->toMatchArray(['isError' => true]);
+        ->and($replies[3]['result'])->toMatchArray(['isError' => true])
+        ->and($replies[4]['result']['content'][0]['text'])->toBe($replies[1]['result']['content'][0]['text']);
 });
 
 it('serves the aibus skill and the standard over MCP, before any session', function () {

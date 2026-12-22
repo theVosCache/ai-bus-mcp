@@ -142,7 +142,7 @@ it('lets the user merge a PR of their own agent, but not of someone else', funct
 
     expect(($this->call)($this->user, 'message.merge', ['id' => $mine])['text'])->toStartWith('🤖 MERGED - webshop-api - Merged')
         ->and(($this->call)($this->user, 'message.get', ['id' => $mine])['state'])->toBe('merged')
-        ->and(fn () => ($this->call)($this->user, 'message.merge', ['id' => $theirs]))->toThrow(BusException::class, 'posts a MERGED');
+        ->and(fn () => ($this->call)($this->user, 'message.merge', ['id' => $theirs]))->toThrow(BusException::class, 'this one is from claude@anna');
 });
 
 it('needs the reason to close an ASK nobody answered', function () {

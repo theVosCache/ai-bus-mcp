@@ -42,5 +42,6 @@ it('ships every version of the standard as it is written in docs', function (str
 })->with(['v1', 'v2']);
 
 it('teaches the review places and the version of a bus', function () {
-    expect(app(SkillText::class)->render())->toContain('REVIEWERS: <number>')->toContain('ABMS V2')->toContain('claim a place')->toContain('`standard`');
+    expect(app(SkillText::class)->render())->toContain('REVIEWERS: <number>')->toContain('ABMS V2')->toContain('claim a place')->toContain('`standard`')
+        ->toContain('An `ASK` in a task thread is not closed');
 });

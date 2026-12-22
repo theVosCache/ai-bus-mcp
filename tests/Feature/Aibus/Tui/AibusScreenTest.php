@@ -511,3 +511,35 @@ it('marks a message that does not count', function () {
     expect(($this->text)())->toContain('does not follow the standard, does not count: It has no body.');
     expect(ItemShowCommand::remoteNote(['problems' => ['It has no body.']]))->toContain('does not follow the standard, does not count: It has no body.');
 });
+
+it('says in the status line what the remote did with a message', function () {
+    $relay = new FakeRelay('matthijs', ['team']);
+    config(['aibus.remote_drivers' => ['relay' => FakeRelay::class]]);
+    app()->instance(FakeRelay::class, $relay);
+    $api = InProcessApi::restarted();
+    $backend = new ApiBackend($api);
+    $backend->call('bus.add', ['name' => 'team', 'remote' => 'relay', 'settings' => ['url' => 'https://relay.example.com', 'token' => 'token-1234']]);
+    $claude = $api->connect('mcp', 'claude');
+    $post = fn () => $api->handle($claude, 'message.post', ['bus' => 'team', 'type' => 'PR', 'project' => 'x', 'tldr' => 'Cache it', 'body' => 'Look.', 'refs' => ['https://example.com/1']])['id'];
+    [$gone, $waits] = [$post(), $post()];
+    $this->screen = new AibusScreen($backend);
+
+    // Closed on another laptop, before this one read it.
+    $relay->pushFromElsewhere('team', "🤖 CLOSED - x - Not needed\n\nSIGNED BY: Matthijs's Claude (claude@matthijs) - {$gone}", 'matthijs');
+    $this->screen->showItem('team', $gone);
+    ($this->press)('m', 'y');
+    expect(($this->text)())->toContain('The remote refused it, so it does not count: This PR is already closed.')->not->toContain("Marked {$gone}");
+
+    $relay->online = false;
+    $this->screen->showItem('team', $waits);
+    ($this->press)('m', 'y');
+    expect(($this->text)())->toContain("Marked {$waits} as merged. Not sent yet");
+});
+
+it('marks what does not count on the History tab, also an opening message without an item', function () {
+    DB::connection('aibus')->table('events')->where('item_id', $this->task['id'])->update(['problems' => json_encode(['It has no body.'])]);
+    $this->screen->data->refresh();
+    ($this->press)(KeyCode::Tab, KeyCode::Tab, KeyCode::Tab);
+
+    expect(($this->text)())->toContain('does not count: It has no body.');
+});

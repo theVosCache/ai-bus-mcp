@@ -30,6 +30,24 @@ final class Standard
     }
 
     /**
+     * The version somebody asked for; the newest when they gave none.
+     *
+     * @throws InvalidArgumentException when aibus does not have it
+     */
+    public static function version(mixed $asked): int
+    {
+        if ($asked === null || $asked === '') {
+            return self::LATEST;
+        }
+        $version = filter_var($asked, FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE);
+        if ($version === null || $version < 1 || $version > self::LATEST) {
+            throw new InvalidArgumentException('There is no version '.(is_scalar($asked) ? "'{$asked}' " : 'like that ').'of the message standard. Versions: '.implode(', ', range(1, self::LATEST)).'.');
+        }
+
+        return $version;
+    }
+
+    /**
      * The whole standard as one text: the overview, then every type file.
      */
     public static function text(int $version = self::LATEST): string
