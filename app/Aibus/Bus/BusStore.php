@@ -406,14 +406,19 @@ final class BusStore
     }
 
     /**
-     * CHECK IN REQUESTs still open that were posted before the given time.
+     * Agents that count as watching but left a CHECK IN REQUEST from before the given time unanswered. A request from
+     * before they joined does not count: they were not there to answer it.
      *
-     * @return list<array{bus: string, id: string, addressed_to: string}>
+     * @return list<array{agent: string, bus: string}>
      */
-    public function unansweredCheckIns(Carbon $before): array
+    public function silentSince(Carbon $time): array
     {
-        return array_values($this->db()->table('items')->where('type', 'CHECK IN REQUEST')->where('state', 'open')->where('created_at', '<', $before)
-            ->get(['bus', 'id', 'addressed_to'])->map(fn (stdClass $row) => ['bus' => (string) $row->bus, 'id' => (string) $row->id, 'addressed_to' => (string) $row->addressed_to])->all());
+        return array_values($this->db()->table('agent_bus')->where('watching', true)
+            ->whereExists(fn (Builder $request) => $request->from('items')
+                ->whereColumn('items.bus', 'agent_bus.bus')->whereColumn('items.addressed_to', 'agent_bus.agent')
+                ->where('items.type', 'CHECK IN REQUEST')->where('items.state', 'open')
+                ->where('items.created_at', '<', $time)->whereColumn('items.created_at', '>=', 'agent_bus.joined_at'))
+            ->get(['agent', 'bus'])->map(fn (stdClass $row) => ['agent' => (string) $row->agent, 'bus' => (string) $row->bus])->all());
     }
 
     /**

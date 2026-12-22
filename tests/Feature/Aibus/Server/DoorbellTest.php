@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Aibus\Bus\BusException;
+use App\Aibus\Bus\BusRegistry;
 use App\Aibus\Bus\BusStore;
 use Tests\Support\InProcessApi;
 use TheVosCache\McpSuite\Abms\AgentId;
@@ -128,4 +129,39 @@ it('ends watching when a CHECK IN REQUEST stays unanswered for 15 minutes', func
     $this->timers->tick();
 
     expect(app(BusStore::class)->isWatching('local', $hermes))->toBeFalse();
+});
+
+it('leaves an agent that came back after an unanswered CHECK IN REQUEST watching', function () {
+    $store = app(BusStore::class);
+    $hermes = AgentId::parse('hermes@matthijs');
+    ($this->call)($this->claude, 'message.post', ['type' => 'CHECK IN REQUEST', 'to' => 'hermes@matthijs']);
+
+    $this->travel(60)->minutes();
+    $store->watch('local', $hermes);
+    $this->timers->tick();
+    expect($store->isWatching('local', $hermes))->toBeTrue();
+
+    $this->travel(16)->minutes();
+    $this->timers->tick();
+    expect($store->isWatching('local', $hermes))->toBeTrue();
+
+    ($this->call)($this->claude, 'message.post', ['type' => 'CHECK IN REQUEST', 'to' => 'hermes@matthijs']);
+    $this->travel(16)->minutes();
+    $this->timers->tick();
+    expect($store->isWatching('local', $hermes))->toBeFalse();
+});
+
+it('ends watching only on the bus where the CHECK IN REQUEST stays unanswered', function () {
+    $store = app(BusStore::class);
+    $hermes = AgentId::parse('hermes@matthijs');
+    app(BusRegistry::class)->add('side');
+    $store->watch('local', $hermes);
+    $store->watch('side', $hermes);
+    ($this->call)($this->claude, 'message.post', ['bus' => 'side', 'type' => 'CHECK IN REQUEST', 'to' => 'hermes@matthijs']);
+
+    $this->travel(16)->minutes();
+    $this->timers->tick();
+
+    expect($store->isWatching('local', $hermes))->toBeTrue()
+        ->and($store->isWatching('side', $hermes))->toBeFalse();
 });

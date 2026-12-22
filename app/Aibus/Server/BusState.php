@@ -327,7 +327,7 @@ final class BusState
 
     /**
      * The watching rules, every minute: 2 hours without a sign of life, or a CHECK IN REQUEST unanswered for 15
-     * minutes, and the agent no longer counts as watching. Nothing is posted (standard v1, JOINED).
+     * minutes (posted since the agent joined), and the agent no longer counts as watching. Nothing is posted (standard v1, JOINED).
      */
     public function housekeeping(): void
     {
@@ -335,11 +335,8 @@ final class BusState
             $this->endWatching($quiet['bus'], AgentId::parse($quiet['agent']));
         }
 
-        foreach ($this->store->unansweredCheckIns(now()->subMinutes(self::CHECK_IN_MINUTES)) as $request) {
-            $agent = AgentId::tryParse($request['addressed_to']);
-            if ($agent !== null && $this->store->isWatching($request['bus'], $agent)) {
-                $this->endWatching($request['bus'], $agent);
-            }
+        foreach ($this->store->silentSince(now()->subMinutes(self::CHECK_IN_MINUTES)) as $silent) {
+            $this->endWatching($silent['bus'], AgentId::parse($silent['agent']));
         }
     }
 
