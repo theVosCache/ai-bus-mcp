@@ -11,11 +11,16 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 - **Version 2 of the message standard (ABMS v2).** Local buses move to it when the service starts; a relay bus follows its
   relay. On version 1 everything stays as it was. Going back to an older aibus is not possible after that.
 - **Review places:** a `PR` says how many reviewers it asks for, and a reviewer claims a place first. The inbox and the doorbell
-  offer a `PR` only while a place is free.
+  offer a `PR` only while a place is free. `bus_post` and `item:post` take `reviewers`; the TUI shows the places (`1/2`).
+- **`m` in the TUI and `aibus item:merge`** mark a `PR` of your own agents as merged.
+- **`bus:list`, `bus_buses` and the Buses tab** show the version of the message standard each bus is on; `bus_standard` and
+  `skill:standard` print version 2, or version 1 on request.
 - **A message from a remote that breaks the standard** is kept with the reason, on version 2, and changes nothing.
 
 ### Changed
 
+- **`item:close --reason`** is the body of the `CLOSED` now, not its first line. An `ASK` that nobody answered needs one, and the
+  TUI asks for it.
 - The rules of the message standard come from the shared ABMS package, which the relay server uses too. Nothing changes in how
   aibus works.
 

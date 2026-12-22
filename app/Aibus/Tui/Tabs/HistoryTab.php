@@ -28,7 +28,8 @@ final class HistoryTab extends BusTab
     {
         $rows = array_map(fn (array $event) => [
             Date::parse($event['created_at'])->setTimezone(date_default_timezone_get())->format('m-d H:i'), $event['bus'], $event['type'], $event['writer'],
-            (string) $event['id'], strtok($event['text'], "\n") ?: '',
+            (string) $event['id'],
+            (($event['problems'] ?? []) !== [] ? 'does not count: '.implode(' ', $event['problems']).' · ' : '').(strtok($event['text'], "\n") ?: ''),
         ], $this->rows());
 
         $day = now()->subDays($this->data->daysBack)->setTimezone(date_default_timezone_get())->format('l j F');

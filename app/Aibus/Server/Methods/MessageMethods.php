@@ -25,7 +25,7 @@ final class MessageMethods extends Methods
             'message.post' => fn (Call $call): array|Deferred => $this->post($call, 'message.post', $call->params),
             'message.reply' => fn (Call $call): array|Deferred => $this->post($call, 'message.reply', $call->params),
             'message.close' => fn (Call $call): array|Deferred => $this->post($call, 'message.reply', [...$call->params, 'type' => 'CLOSED', 'tldr' => $call->params['tldr'] ?? 'Closed']),
-            'message.merge' => fn (Call $call): array|Deferred => $this->post($call, 'message.reply', [...$call->params, 'type' => 'MERGED', 'tldr' => $call->params['tldr'] ?? 'Merged']),
+            'message.merge' => $this->merge(...),
             'history' => fn (Call $call): array => ['events' => $this->state->store->history(isset($call->params['bus']) ? $this->state->buses->resolve((string) $call->params['bus']) : null, (int) ($call->params['limit'] ?? 100))],
             'prune' => $this->prune(...),
         ];
@@ -70,6 +70,22 @@ final class MessageMethods extends Methods
         $answer = fn () => [...$message, 'remote' => $this->remoteAnswer($posted)];
 
         return $this->state->later($this->state->remoteSync->sync($bus)->then($answer), BusState::REMOTE_POST_SECONDS, $answer);
+    }
+
+    /**
+     * Marks a PR of the user's own agents as merged. Version 1 lets anyone post a MERGED; this does not.
+     *
+     * @return array<string, mixed>|Deferred
+     */
+    private function merge(Call $call): array|Deferred
+    {
+        $item = $this->state->store->get($this->state->busOf($call->params), (string) ($call->params['id'] ?? ''));
+        $user = $this->state->writer($call->connection, $call->params)->user;
+        if ($item['type'] === 'PR' && ! str_ends_with((string) $item['poster'], '@'.$user)) {
+            throw BusException::refused("Only a PR of your own agents is marked as merged this way; this one is from {$item['poster']}.");
+        }
+
+        return $this->post($call, 'message.reply', [...$call->params, 'type' => 'MERGED', 'tldr' => $call->params['tldr'] ?? 'Merged']);
     }
 
     /**

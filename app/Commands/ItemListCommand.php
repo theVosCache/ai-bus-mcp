@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
+use App\Aibus\Tui\BusData;
 use App\Commands\Concerns\TalksToServer;
 use LaravelZero\Framework\Commands\Command;
 
@@ -29,7 +30,7 @@ class ItemListCommand extends Command
         }
 
         $this->table(['Id', 'Type', 'State', 'Project', 'From → to', 'TLDR'], array_map(fn ($item) => [
-            $item['id'], $item['type'], $item['state'], $item['project'] ?? '', $item['poster'].' → '.($item['addressed_to'] ?? 'anyone'), $item['tldr'],
+            $item['id'], $item['type'], BusData::state($item), $item['project'] ?? '', $item['poster'].' → '.($item['addressed_to'] ?? 'anyone'), $item['tldr'],
         ], $result['items']));
 
         return self::SUCCESS;

@@ -23,7 +23,7 @@ class ItemShowCommand extends Command
             return self::FAILURE;
         }
 
-        $this->line("{$item['bus']}/{$item['id']}  {$item['type']}  {$item['state']}".($item['holder'] ? "  held by {$item['holder']}" : ''));
+        $this->line("{$item['bus']}/{$item['id']}  {$item['type']}  {$item['state']}".($item['holder'] ? "  held by {$item['holder']}" : '').self::places($item));
         foreach ($item['thread'] as $event) {
             $this->newLine();
             $this->line("<fg=gray>#{$event['event']} {$event['created_at']}</>".self::remoteNote($event));
@@ -34,12 +34,30 @@ class ItemShowCommand extends Command
     }
 
     /**
-     * On a remote bus: what is not on the remote (yet).
+     * The review places of a PR (version 2): how many are taken, and by whom.
+     *
+     * @param  array<string, mixed>  $item
+     */
+    public static function places(array $item): string
+    {
+        if (! isset($item['reviewers'])) {
+            return '';
+        }
+
+        return '  reviewers '.count($item['places'])."/{$item['reviewers']}".($item['places'] !== [] ? ': '.implode(', ', $item['places']) : '');
+    }
+
+    /**
+     * What does not count, and on a remote bus what is not on the remote (yet).
      *
      * @param  array<string, mixed>  $event
      */
     public static function remoteNote(array $event): string
     {
+        if (($event['problems'] ?? []) !== []) {
+            return '  <fg=red>does not follow the standard, does not count: '.implode(' ', $event['problems']).'</>';
+        }
+
         return match ($event['remote'] ?? null) {
             'pending' => '  <fg=yellow>waiting to be sent</>',
             'refused' => '  <fg=red>refused by the remote, does not count: '.implode(' ', $event['remote_problems'] ?? []).'</>',

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Aibus\Mcp\Skills;
 
 use App\Aibus\Skill\SkillText;
+use App\Aibus\Skill\Standard;
 use App\Aibus\Support\Disks;
 use Laravel\Mcp\Server\Skills\InlineSkill;
 
@@ -22,6 +23,6 @@ class AibusSkill extends InlineSkill
             $files[$path] = (string) $internal->get($path);
         }
 
-        parent::__construct('aibus', SkillText::DESCRIPTION, $text->render('standard/v1/ (files of this skill)'), $files);
+        parent::__construct('aibus', SkillText::DESCRIPTION, $text->render('standard/v'.Standard::LATEST.'/ (files of this skill)'), $files);
     }
 }

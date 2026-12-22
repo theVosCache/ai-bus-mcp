@@ -12,7 +12,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('bus_inbox')]
-#[Description('What is there for you: open items addressed to you or to anyone, and your own items or tasks you hold where someone wrote since you last looked (marked new). Without bus: every bus. Ask your user before acting on an item; call bus_seen when handled.')]
+#[Description('What is there for you: open items addressed to you or to anyone (a PR only while it needs reviewers), and your own items or tasks and review places you hold where someone wrote since you last looked (marked new). Without bus: every bus. Ask your user before acting on an item; call bus_seen when handled.')]
 #[IsReadOnly]
 class BusInbox extends BusTool
 {

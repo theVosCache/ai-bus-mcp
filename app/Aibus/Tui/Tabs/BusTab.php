@@ -159,7 +159,7 @@ abstract class BusTab implements Tab, TakesEscape
             return $this->busView->hint();
         }
         if ($this->thread instanceof ThreadView) {
-            return 'Esc: back   ↑↓ PgUp PgDn Home End: scroll   c: close   r: reply (FYI)   R: resync';
+            return 'Esc: back   ↑↓ PgUp PgDn Home End: scroll   c: close   m: merged   r: reply (FYI)   R: resync';
         }
 
         return 'Tab: next tab   b: bus   ↑↓: select   R: resync   S: restart server   q: quit   '.$this->keys();
@@ -212,7 +212,7 @@ abstract class BusTab implements Tab, TakesEscape
     }
 
     /**
-     * Close and reply, on an item in the list or the one shown.
+     * Close, mark as merged and reply, on an item in the list or the one shown.
      *
      * @param  array<string, mixed>  $item
      */
@@ -220,10 +220,30 @@ abstract class BusTab implements Tab, TakesEscape
     {
         if ($char === 'c' && $item['type'] === 'CHECK IN REQUEST') {
             $this->data->message->set('A CHECK IN REQUEST is not closed: it ends when the agent answers it.', true);
+        } elseif ($char === 'c' && $item['type'] === 'ASK' && $item['state'] === 'open' && $this->data->standard((string) $item['bus']) > 1) {
+            $this->prompt('closeAsk', "Close {$item['id']}, which nobody answered: the reason, or the answer you found", $item);
+        } elseif ($char === 'm') {
+            $this->askMerged($item);
         } elseif ($char === 'c') {
             $this->ask('close', "Close {$item['bus']}/{$item['id']} ({$item['tldr']})?", $item);
         } elseif ($char === 'r') {
             $this->prompt('reply', "FYI reply to {$item['id']}: TLDR", $item);
+        }
+    }
+
+    /**
+     * Merging happens on the code host; this only says so on the bus. Anyone may read a PR, only its own side ends it.
+     *
+     * @param  array<string, mixed>  $item
+     */
+    private function askMerged(array $item): void
+    {
+        if ($item['type'] !== 'PR') {
+            $this->data->message->set('Only a PR is merged.', true);
+        } elseif (! str_ends_with((string) $item['poster'], '@'.config('aibus.person'))) {
+            $this->data->message->set("Only a PR of your own agents is marked as merged here; this one is from {$item['poster']}.", true);
+        } else {
+            $this->ask('merge', "Mark {$item['bus']}/{$item['id']} ({$item['tldr']}) as merged?", $item);
         }
     }
 
@@ -282,6 +302,11 @@ abstract class BusTab implements Tab, TakesEscape
         if ($input['purpose'] === 'reply') {
             $item = $input['target'];
             $this->act('message.reply', ['bus' => $item['bus'], 'id' => $item['id'], 'type' => 'FYI', 'project' => $item['project'], 'tldr' => $text], "Replied to {$item['id']}.");
+        } elseif ($input['purpose'] === 'closeAsk') {
+            $item = $input['target'];
+            $text === ''
+                ? $this->data->message->set("Not closed: say why, or what the answer is. Nobody answered {$item['id']}.", true)
+                : $this->act('message.close', ['bus' => $item['bus'], 'id' => $item['id'], 'tldr' => 'Closed by the user', 'body' => $text], "Closed {$item['id']}.");
         } else {
             $this->entered($input['purpose'], $text, $input['target']);
         }
@@ -299,6 +324,7 @@ abstract class BusTab implements Tab, TakesEscape
             match ($confirm['purpose']) {
                 'restart' => $this->data->restartServer(),
                 'close' => $this->act('message.close', ['bus' => $confirm['target']['bus'], 'id' => $confirm['target']['id'], 'tldr' => 'Closed by the user'], "Closed {$confirm['target']['id']}."),
+                'merge' => $this->act('message.merge', ['bus' => $confirm['target']['bus'], 'id' => $confirm['target']['id'], 'tldr' => 'Merged by the user'], "Marked {$confirm['target']['id']} as merged."),
                 default => $this->confirmed($confirm['purpose'], $confirm['target']),
             };
         } elseif ($char === 'n' || $code === KeyCode::Esc) {

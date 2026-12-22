@@ -13,7 +13,8 @@ use TheVosCache\McpSuite\Tui\Theme;
 
 /**
  * Open (the open items: claimed first, then open and answered) or Closed (the finished items, newest first). Enter
- * shows an item with its thread; on Open, c closes and r replies with an FYI as the user (also in the thread).
+ * shows an item with its thread; on Open, c closes, m marks a PR as merged and
+ * r replies with an FYI, as the user (also in the thread).
  */
 final class ItemsTab extends BusTab
 {
@@ -35,7 +36,7 @@ final class ItemsTab extends BusTab
     protected function body(): Widget
     {
         $rows = array_map(fn (array $item) => [
-            $item['bus'], $item['id'], $item['type'], $item['state'], (string) $item['project'],
+            $item['bus'], $item['id'], $item['type'], BusData::state($item), (string) $item['project'],
             $item['poster'].' → '.($item['addressed_to'] ?? 'anyone'),
             BusData::age($this->closed ? $item['updated_at'] : $item['created_at']), $item['tldr'],
         ], $this->rows());
@@ -47,7 +48,7 @@ final class ItemsTab extends BusTab
 
     protected function keys(): string
     {
-        return $this->closed ? 'Enter: thread' : 'Enter: thread   c: close   r: reply (FYI)';
+        return $this->closed ? 'Enter: thread' : 'Enter: thread   c: close   m: merged   r: reply (FYI)';
     }
 
     protected function key(?string $char, ?KeyCode $code, ?array $row): void

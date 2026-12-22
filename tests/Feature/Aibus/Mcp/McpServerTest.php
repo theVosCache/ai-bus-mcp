@@ -43,10 +43,13 @@ it('speaks only JSON-RPC on stdout and serves the tools through mcp:start bus', 
 it('returns the standard through bus_standard', function () {
     useTemporaryHome();
 
-    [$replies] = callThroughMcp([['bus_standard', []]]);
+    [$replies] = callThroughMcp([['bus_standard', []], ['bus_standard', ['version' => 1]], ['bus_standard', ['version' => 9]], ['bus_standard', ['version' => null]]]);
 
-    expect($replies[1]['result']['content'][0]['text'])->toContain('The aibus message standard, version 1')
-        ->toContain('# CLAIM');
+    expect($replies[1]['result']['content'][0]['text'])->toContain('The AI Bus Messaging Standard (ABMS), version 2')
+        ->toContain('# CLAIM')
+        ->and($replies[2]['result']['content'][0]['text'])->toContain('The aibus message standard, version 1')
+        ->and($replies[3]['result'])->toMatchArray(['isError' => true])
+        ->and($replies[4]['result']['content'][0]['text'])->toBe($replies[1]['result']['content'][0]['text']);
 });
 
 it('serves the aibus skill and the standard over MCP, before any session', function () {
@@ -56,7 +59,7 @@ it('serves the aibus skill and the standard over MCP, before any session', funct
         ['jsonrpc' => '2.0', 'id' => 'list', 'method' => 'skills/list'],
         ['jsonrpc' => '2.0', 'id' => 'get', 'method' => 'skills/get', 'params' => ['uri' => 'skill://aibus/SKILL.md']],
         ['jsonrpc' => '2.0', 'id' => 'skill', 'method' => 'resources/read', 'params' => ['uri' => 'skill://aibus/SKILL.md']],
-        ['jsonrpc' => '2.0', 'id' => 'task', 'method' => 'resources/read', 'params' => ['uri' => 'skill://aibus/standard/v1/types/task.md']],
+        ['jsonrpc' => '2.0', 'id' => 'task', 'method' => 'resources/read', 'params' => ['uri' => 'skill://aibus/standard/v2/types/task.md']],
     ]);
     $byId = array_column($replies, null, 'id');
     $files = array_column($byId['get']['result']['skill']['resources'], 'uri');
@@ -66,9 +69,9 @@ it('serves the aibus skill and the standard over MCP, before any session', funct
         ->and($byId[0]['result']['capabilities']['extensions'])->toHaveKey('io.modelcontextprotocol/skills')
         ->and($byId[0]['result']['instructions'])->toContain('skill://aibus/SKILL.md')
         ->and(array_column($byId['list']['result']['skills'], 'uri'))->toBe(['skill://aibus/SKILL.md'])
-        ->and($files)->toHaveCount(20)->toContain('skill://aibus/SKILL.md', 'skill://aibus/standard/v1/README.md')
-        ->and($skill)->toStartWith("---\nname: aibus\n")->toContain('`bus_post`', 'standard/v1/ (files of this skill)')
-        ->and($byId['task']['result']['contents'][0]['text'])->toBe(file_get_contents(base_path('resources/standard/v1/types/task.md')));
+        ->and($files)->toHaveCount(38)->toContain('skill://aibus/SKILL.md', 'skill://aibus/standard/v1/README.md', 'skill://aibus/standard/v2/README.md')
+        ->and($skill)->toStartWith("---\nname: aibus\n")->toContain('`bus_post`', 'standard/v2/ (files of this skill)')
+        ->and($byId['task']['result']['contents'][0]['text'])->toBe(file_get_contents(base_path('resources/standard/v2/types/task.md')));
 });
 
 it('adds a bus through bus_add, and a remote bus that waits for the token the user gives', function () {

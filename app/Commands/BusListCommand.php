@@ -22,8 +22,8 @@ class BusListCommand extends Command
             return self::FAILURE;
         }
 
-        $this->table(['Bus', 'Default', 'Where', 'Watching'], array_map(fn ($bus) => [
-            $bus['name'], $bus['default'] ? 'yes' : '', $bus['where'] ?? $bus['kind'], implode(', ', $bus['watching']),
+        $this->table(['Bus', 'Default', 'Standard', 'Where', 'Watching'], array_map(fn ($bus) => [
+            $bus['name'], $bus['default'] ? 'yes' : '', "v{$bus['standard']}", $bus['where'] ?? $bus['kind'], implode(', ', $bus['watching']),
         ], $result['buses']));
 
         return self::SUCCESS;

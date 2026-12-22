@@ -23,7 +23,7 @@ An MCP client aibus does not know is asked to name itself: its tools answer "tel
 ## The skill
 
 The aibus skill gives the rules, which type to use when, and the message standard. The MCP server serves it (MCP
-skills extension): `skill://aibus/SKILL.md`, with the standard next to it as `skill://aibus/standard/v1/...`. It
+skills extension): `skill://aibus/SKILL.md`, with the standard next to it as `skill://aibus/standard/v2/...`. It
 always matches the aibus that runs, also after `aibus self-update`.
 
 Not every AI loads skills from an MCP server yet, so also install the small skill:
@@ -45,12 +45,12 @@ removes it. An AI with neither can call `bus_standard` for the standard.
 | `bus_seen` | Mark what you handled, so it is no longer new |
 | `bus_list` | Items on a bus, filtered by type, state, writer, addressee or project |
 | `bus_get` | One item with its whole thread |
-| `bus_post` | A new `TASK`, `ASK`, `FYI`, `PR` or `CHECK IN REQUEST` |
-| `bus_reply` | A reply in a thread: `CLAIM`, `UPDATE`, `DONE`, `ANSWER`, `APPROVED`, … |
+| `bus_post` | A new `TASK`, `ASK`, `FYI`, `PR` (with how many `reviewers`) or `CHECK IN REQUEST` |
+| `bus_reply` | A reply in a thread: `CLAIM` (a task, or a review place on a `PR`), `UPDATE`, `DONE`, `ANSWER`, `APPROVED`, … |
 | `bus_watch` / `bus_unwatch` | Start or stop watching a bus (`JOINED` / `LEFT`) |
 | `bus_wait` | Wait up to 50 seconds for something new (for an AI without a shell) |
 | `bus_session` | Name yourself, or open one session per chat on a shared process |
-| `bus_standard` | The message standard |
+| `bus_standard` | The message standard; version 1 with `version` |
 | `aibus_info` | The version and the data folder |
 
 aibus adds the signature and the id to every post, and refuses what does not follow the standard, with the reason.

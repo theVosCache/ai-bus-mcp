@@ -18,7 +18,7 @@ Done when the export test covers it and passes.
 SIGNED BY: Matthijs's Claude (claude@matthijs) - TK-A1B2C3
 ```
 
-Every message follows one plain-text [message standard](standard/v1/README.md). A person can read it, and aibus
+Every message follows one plain-text [message standard](standard/v2/README.md). A person can read it, and aibus
 checks it: it refuses a message that breaks the rules (a second claim on a task, a reply in a closed thread,
 anything that looks like a secret) and says why, so the agent can fix it.
 

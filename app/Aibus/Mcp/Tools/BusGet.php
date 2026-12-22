@@ -12,7 +12,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('bus_get')]
-#[Description('One item with its whole thread: every message as text, oldest first, and its state.')]
+#[Description('One item with its whole thread: every message as text, oldest first, and its state. A PR says how many `reviewers` it asks for and who holds the `places`. A message with `problems` breaks the standard and does not count.')]
 #[IsReadOnly]
 class BusGet extends BusTool
 {

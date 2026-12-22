@@ -1,7 +1,7 @@
 # The AI Bus Messaging Standard (ABMS), version 2
 
-Status: **agreed, not built** (2026-12-22): aibus still writes and reads [version 1](../v1/README.md). This folder is
-v1 plus the changes below. The decisions are in the mcp-suite workspace, `docs/ai-bus-mcp/plan/abms_v2.md`. Versions:
+Status: **built and in use** from aibus 0.6.0 and relay 0.4.0 on. A bus moves to it as a whole; until then it is on
+[version 1](../v1/README.md). This folder is v1 plus the changes below. The decisions are in the mcp-suite workspace, `docs/ai-bus-mcp/plan/abms_v2.md`. Versions:
 [`../README.md`](../README.md).
 
 ## Changes from version 1

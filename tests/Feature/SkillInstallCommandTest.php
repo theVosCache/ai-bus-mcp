@@ -17,8 +17,9 @@ it('writes the small skill that points to the MCP server for each AI and copies 
         ->not->toContain('## Tools')
         ->and(config('aibus.user_home').'/.codex/skills/aibus/SKILL.md')->toBeFile()
         ->and(config('aibus.user_home').'/.hermes/skills/aibus/SKILL.md')->toBeFile()
-        ->and(config('aibus.home').'/standard/v1/README.md')->toBeFile()
-        ->and(glob(config('aibus.home').'/standard/v1/types/*.md'))->toHaveCount(18);
+        ->and(config('aibus.home').'/standard/v2/README.md')->toBeFile()
+        ->and(glob(config('aibus.home').'/standard/v1/types/*.md'))->toHaveCount(18)
+        ->and(glob(config('aibus.home').'/standard/v2/types/*.md'))->toHaveCount(17);
 });
 
 it('changes nothing when installed twice', function () {

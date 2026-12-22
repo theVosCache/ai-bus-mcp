@@ -77,7 +77,7 @@ final class ThreadView
         $item = $this->item;
         $width = max(20, $width);
         $lines = [
-            Line::fromSpans(Span::styled("{$item['bus']}/{$item['id']}  {$item['type']}  {$item['state']}".($item['holder'] ? "  · held by {$item['holder']}" : ''), Theme::accent()->addModifier(Modifier::BOLD))),
+            Line::fromSpans(Span::styled("{$item['bus']}/{$item['id']}  {$item['type']}  {$item['state']}".($item['holder'] ? "  · held by {$item['holder']}" : '').(isset($item['reviewers']) ? '  · reviewers '.count($item['places'])."/{$item['reviewers']}".($item['places'] !== [] ? ': '.implode(', ', $item['places']) : '') : ''), Theme::accent()->addModifier(Modifier::BOLD))),
             Line::fromString(' '),
         ];
 
@@ -90,7 +90,8 @@ final class ThreadView
                 Span::fromString($indent),
                 Span::styled((string) $event['writer'], Style::default()->fg($colour)->addModifier(Modifier::BOLD)),
                 Span::styled("  {$when}  #{$event['event']}", Theme::muted()),
-                ...match ($event['remote'] ?? null) {
+                ...match (($event['problems'] ?? []) !== [] ? 'problems' : ($event['remote'] ?? null)) {
+                    'problems' => [Span::styled('  does not follow the standard, does not count: '.implode(' ', $event['problems']), Style::default()->fg(AnsiColor::Red))],
                     'pending' => [Span::styled('  waiting to be sent', Style::default()->fg(AnsiColor::Yellow))],
                     'refused' => [Span::styled('  refused by the remote: '.implode(' ', $event['remote_problems'] ?? []), Style::default()->fg(AnsiColor::Red))],
                     default => [],

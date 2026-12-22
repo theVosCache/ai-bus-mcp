@@ -19,7 +19,7 @@ use Throwable;
  */
 final class BusData
 {
-    /** The states of an item that is finished (standard v1). */
+    /** The states of an item that is finished (the message standard). */
     private const array FINISHED = ['done', 'cancelled', 'closed', 'merged'];
 
     /** The bus shown, or null for all buses. */
@@ -92,6 +92,9 @@ final class BusData
                     if ($item['holder'] !== null) {
                         $held[$item['holder']][] = "{$name}/{$item['id']}";
                     }
+                    foreach ($item['places'] ?? [] as $reviewer) {
+                        $held[$reviewer][] = "{$name}/{$item['id']}";
+                    }
                     if ($item['addressed_to'] !== null && $item['state'] === 'open' && $item['type'] !== 'CHECK IN REQUEST') {
                         $waiting[$item['addressed_to']][] = "{$name}/{$item['id']}";
                     }
@@ -119,7 +122,7 @@ final class BusData
     }
 
     /**
-     * A change through the service; its refusal goes to the status line. Everything is loaded again after it.
+     * A change through the service; its refusal, also one by the remote, goes to the status line. Everything is loaded again after it.
      *
      * @param  array<string, mixed>  $params
      * @return array<string, mixed>|null null after a refusal
@@ -128,7 +131,13 @@ final class BusData
     {
         try {
             $answer = $this->backend->call($method, $params);
-            $this->message->set($done);
+            $remote = (array) ($answer['remote'] ?? []);
+            // On a remote bus the remote decides, or it has not heard of it yet.
+            match ($remote['state'] ?? null) {
+                'refused' => $this->message->set('The remote refused it, so it does not count: '.implode(' ', (array) ($remote['problems'] ?? [])), true),
+                'queued' => $this->message->set($done.' '.($remote['note'] ?? 'Not sent yet.')),
+                default => $this->message->set($done),
+            };
         } catch (BusException|RuntimeException $exception) {
             $this->message->set($exception->getMessage(), true);
             $answer = null;
@@ -240,6 +249,24 @@ final class BusData
         return ($this->syncedAt !== null
             ? 'Last synced '.$this->syncedAt->copy()->setTimezone(date_default_timezone_get())->format('H:i:s')
             : 'Not synced yet').' · R: resync';
+    }
+
+    /**
+     * The state of an item; for a PR with review places also how many are taken, such as `open 1/2`.
+     *
+     * @param  array<string, mixed>  $item
+     */
+    public static function state(array $item): string
+    {
+        return $item['state'].(isset($item['reviewers']) ? ' '.count($item['places'])."/{$item['reviewers']}" : '');
+    }
+
+    /**
+     * The version of the message standard a bus is on.
+     */
+    public function standard(string $bus): int
+    {
+        return (int) (array_column($this->buses, 'standard', 'name')[$bus] ?? 1);
     }
 
     public static function age(string $time): string

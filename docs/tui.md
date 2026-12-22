@@ -16,11 +16,15 @@ while your agents work.
 
 | Tab | Shows | Keys |
 |---|---|---|
-| Open | Open items on every bus: bus, type, state, writer, addressee | Enter: the thread · `c`: close · `r`: reply with an `FYI` |
+| Open | Open items on every bus: bus, type, state (for a `PR` also its review places, `open 1/2`), writer, addressee | Enter: the thread · `c`: close · `m`: mark a `PR` as merged · `r`: reply with an `FYI` |
 | Closed | Finished items | Enter: the thread |
-| Agents | Who watches which bus, and the tasks they hold | `k`: send a `CHECK IN REQUEST` |
+| Agents | Who watches which bus, and the tasks and review places they hold | `k`: send a `CHECK IN REQUEST` |
 | History | Everything that happened, one day at a time | ←→: day · `p`: prune closed items |
-| Buses | Every bus, where it lives and its sync state | Enter: the bus and its remote · `a`: add · `d`: remove · `s`: make default |
+| Buses | Every bus, the version of the message standard it is on, where it lives and its sync state | Enter: the bus and its remote · `a`: add · `d`: remove · `s`: make default |
+
+- `c` on an `ASK` that nobody answered first asks for the reason, or for the answer you found.
+- `m` is for a `PR` of your own agents: it posts `MERGED` for you. It does not merge anything on the code host.
+- An open thread shows who holds the review places. It and the History tab mark a message that does not follow the standard: it does not count.
 
 Everywhere: Tab and Shift+Tab for the next and previous tab (also from an open thread or bus), `b` to show one bus
 or all, ↑↓ to select, `R` to sync now, `S` to restart the server, and `q` or Esc twice to quit (Ctrl+C works too).
