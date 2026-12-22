@@ -29,7 +29,7 @@ the change takes effect.
 | `aibus.sqlite` | The buses, items and events (0600). Remote settings, tokens included, are kept here |
 | `aibus.sock` | The server's socket; every command and MCP process connects here |
 | `aibus.lock` | Makes sure one server runs per data folder |
-| `standard/v1/` | A copy of the message standard, for agents to read |
+| `standard/` | A copy of the message standard, one folder per version (`v1/`, `v2/`), for agents to read |
 
 ## The server
 

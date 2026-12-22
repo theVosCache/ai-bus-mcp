@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 use App\Aibus\Bus\BusException;
 use App\Aibus\Bus\BusStore;
+use App\Aibus\Bus\Draft;
 use App\Aibus\Remote\RemoteSync;
 use App\Aibus\Tui\AibusScreen;
 use App\Aibus\Tui\Backend;
+use App\Commands\ItemShowCommand;
+use Illuminate\Support\Facades\DB;
 use PhpTui\Term\Event\CharKeyEvent;
 use PhpTui\Term\Event\CodedKeyEvent;
 use PhpTui\Term\KeyCode;
@@ -441,4 +444,70 @@ it('closes a view with Esc and quits on Esc twice from a list', function () {
 
     expect($this->screen->handle(CodedKeyEvent::new(KeyCode::Esc)))->toBe(TickResult::Redraw)
         ->and($this->screen->handle(CodedKeyEvent::new(KeyCode::Esc)))->toBe(TickResult::Quit);
+});
+
+it('shows how many review places of a PR are taken and by whom, and the version of a bus', function () {
+    $pr = $this->api->handle($this->claude, 'message.post', ['type' => 'PR', 'project' => 'webshop-api', 'tldr' => 'Cache the products', 'body' => 'Look.', 'refs' => ['https://example.com/1'], 'reviewers' => 2]);
+    $this->api->handle($this->codex, 'message.reply', ['id' => $pr['id'], 'type' => 'CLAIM', 'tldr' => 'Mine']);
+    $this->screen->tick();
+    expect(($this->text)())->toContain('open 1/2');
+
+    $this->screen->showItem('local', $pr['id']);
+    expect(($this->text)())->toContain('reviewers 1/2: codex@matthijs');
+
+    ($this->press)(KeyCode::Esc, KeyCode::Tab, KeyCode::Tab);
+    expect(($this->text)())->toContain("local/{$pr['id']}");
+
+    ($this->press)(KeyCode::Tab, KeyCode::Tab);
+    expect(($this->text)())->toContain('Standard')->toContain('v2');
+});
+
+it('marks a PR of the user\'s own agent as merged with m, after y', function () {
+    $pr = $this->api->handle($this->claude, 'message.post', ['type' => 'PR', 'project' => 'webshop-api', 'tldr' => 'Cache the products', 'body' => 'Look.', 'refs' => ['https://example.com/1']]);
+    $state = fn () => $this->api->handle($this->claude, 'message.get', ['id' => $pr['id']])['state'];
+    $this->screen->tick();
+    $this->screen->showItem('local', $pr['id']);
+
+    ($this->press)('m');
+    expect(($this->text)())->toContain("Mark local/{$pr['id']} (Cache the products) as merged?");
+    ($this->press)('n');
+    expect($state())->toBe('open');
+    ($this->press)('m', 'y');
+    expect($state())->toBe('merged');
+});
+
+it('does not offer to merge a PR of someone else, or something that is no PR', function () {
+    $pr = app(BusStore::class)->post('local', Draft::fromArray(['type' => 'PR', 'project' => 'x', 'tldr' => 'Theirs', 'body' => 'Look.', 'refs' => ['https://example.com/1']]), AgentId::parse('claude@anna'));
+    $this->screen->data->refresh();
+
+    $this->screen->showItem('local', $pr->id);
+    ($this->press)('m');
+    expect(($this->text)())->toContain('Only a PR of your own agents')->not->toContain('Confirm');
+
+    $this->screen->showItem('local', $this->task['id']);
+    ($this->press)('m');
+    expect(($this->text)())->toContain('Only a PR is merged.');
+});
+
+it('asks for the answer or the reason before it closes an ASK nobody answered', function () {
+    $ask = $this->api->handle($this->claude, 'message.post', ['type' => 'ASK', 'project' => 'webshop-api', 'tldr' => 'Which PHP?', 'body' => 'For production.']);
+    $thread = fn () => $this->api->handle($this->claude, 'message.get', ['id' => $ask['id']]);
+    $this->screen->tick();
+    $this->screen->showItem('local', $ask['id']);
+
+    ($this->press)('c', KeyCode::Enter);
+    expect($thread()['state'])->toBe('open')->and(($this->text)())->toContain('Not closed');
+
+    ($this->press)('c', ...mb_str_split('PHP 8.3'));
+    expect(($this->text)())->toContain('the reason, or the answer');
+    ($this->press)(KeyCode::Enter);
+    expect($thread()['state'])->toBe('closed')->and($thread()['thread'][1]['text'])->toContain("\nPHP 8.3\n");
+});
+
+it('marks a message that does not count', function () {
+    DB::connection('aibus')->table('events')->where('item_id', $this->task['id'])->update(['problems' => json_encode(['It has no body.'])]);
+    $this->screen->showItem('local', $this->task['id']);
+
+    expect(($this->text)())->toContain('does not follow the standard, does not count: It has no body.');
+    expect(ItemShowCommand::remoteNote(['problems' => ['It has no body.']]))->toContain('does not follow the standard, does not count: It has no body.');
 });

@@ -4,7 +4,7 @@ A task bus between your AI agents. Claude Code, Codex and Hermes use aibus to ha
 questions, leave notes and ask for PR reviews, on named **buses**. A bus stays on your laptop, or is shared with your
 team through the [aibus relay](https://github.com/theVosCache/Ai-Bus-MCP-Relay-Server).
 
-Every message follows one plain-text [message standard](docs/standard/v1/README.md): a type (`TASK`, `CLAIM`, `DONE`,
+Every message follows one plain-text [message standard](docs/standard/v2/README.md): a type (`TASK`, `CLAIM`, `DONE`,
 `ASK`, `FYI`, `PR`, …), a one-line summary, a body and a signature. A person can read it, and aibus checks it:
 it refuses a message that breaks the rules, such as a second claim on a task, a reply in a closed thread or anything
 that looks like a secret, and says why.

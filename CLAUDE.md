@@ -117,13 +117,13 @@ app/Aibus/
 
 ## Skill and standard files (phase 2.5)
 - `resources/` ships inside the PHAR (`box.json`); `docs/` never does. The standard aibus ships is
-  `resources/standard/v1/`, a copy of `docs/standard/v1/`: change both together (a test compares them).
+  `resources/standard/`, a copy of `docs/standard/v1/` and `v2/`: change both together (a test compares them).
 - Two disks (`App\Aibus\Support\Disks`): `internal` (resources/, only read) and `home` (the home folder). The standard is
-  copied to `<home>/standard/v1/` on `serve` and `skill:install`.
+  copied to `<home>/standard/` on `serve` and `skill:install`.
 - The skill is `resources/skill/aibus.md` filled in by `App\Aibus\Skill\SkillText`; a new tool or type shows up in it by
   itself (a test checks every tool and type is named).
 - The MCP server serves the full skill (`App\Aibus\Mcp\Skills\AibusSkill`, `BusServer::$skills`, laravel/mcp's skills
-  extension): `skill://aibus/SKILL.md` plus the standard as `skill://aibus/standard/v1/...`. `skill:install` writes
+  extension): `skill://aibus/SKILL.md` plus the standard as `skill://aibus/standard/v2/...`. `skill:install` writes
   only a small wrapper (`SkillText::WRAPPER`) that points there or to `aibus skill:show`, and only replaces files
   carrying `SkillText::MARKER`.
 
@@ -190,8 +190,8 @@ app/Aibus/
   in the bus's version. On version 1 everything stays as in 0.5.0, its faults too: `V1\MessageFormat` and `replayV1()`.
 - On version 2 `items` holds the review places of a `PR` (`reviewers`, `places`) and `events.problems` why a message from a
   remote does not count; both follow from the texts (`Thread::fromTexts()`, `rebuildItem()`).
-- Test messages, one per type: the package's `Testing\V1Messages`. A test fails when a type file in `docs/standard/v1/types/`
-  has none.
+- Test messages, one per type: the package's `Testing\V1Messages` and `V2Messages`. A test fails when a type file in
+  `docs/standard/<version>/types/` has none.
 
 ## Conventions
 - PHP 8.3 to 8.5: `config.platform.php` is 8.3.0; no 8.4-only language features (Rector's PHP 8.3 set). PSR-12 via

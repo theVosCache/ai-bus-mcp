@@ -10,7 +10,7 @@ use PhpTui\Tui\Widget\Widget;
 use TheVosCache\McpSuite\Tui\Theme;
 
 /**
- * Every bus: where it lives, who watches it and a remote bus's sync state. Enter opens the bus and its remote inside
+ * Every bus: where it lives, the version of the message standard it is on, who watches it and a remote bus's sync state. Enter opens the bus and its remote inside
  * the tab (Esc goes back); a adds a bus, d removes one (asks first), s makes one the default.
  */
 final class BusesTab extends BusTab
@@ -30,12 +30,13 @@ final class BusesTab extends BusTab
         $rows = array_map(fn (array $bus) => [
             $bus['name'],
             $bus['default'] ? 'default' : '',
+            "v{$bus['standard']}",
             $bus['where'] ?? 'local',
             implode(', ', $bus['watching']),
             isset($bus['sync']) ? BusView::syncLine($bus['sync']) : '',
         ], $this->rows());
 
-        return Theme::pane('Buses', $this->table(['Bus', 'Default', 'Where', 'Watching', 'Sync'], $rows, 'No buses.', [16, 9, 44, 22, 0]));
+        return Theme::pane('Buses', $this->table(['Bus', 'Default', 'Standard', 'Where', 'Watching', 'Sync'], $rows, 'No buses.', [16, 9, 9, 44, 22, 0]));
     }
 
     protected function keys(): string

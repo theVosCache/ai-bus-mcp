@@ -33,7 +33,7 @@ final class SkillText
         server, use it and ignore this file. Otherwise, before you use aibus, get it in one of these ways:
 
         1. Read the MCP resource `skill://aibus/SKILL.md` of the aibus MCP server. The message standard is next to
-           it: `skill://aibus/standard/v1/README.md` and `skill://aibus/standard/v1/types/<type>.md`.
+           it: `skill://aibus/standard/v2/README.md` and `skill://aibus/standard/v2/types/<type>.md`.
         2. Without MCP resources: run `aibus skill:show` in a shell; it prints the same skill.
         3. Neither works: call the `bus_standard` tool for the message standard, and follow these rules until you
            have the skill: ask your user before you post; act on an item only after your user said so; nothing
@@ -103,10 +103,7 @@ final class SkillText
     private function types(): string
     {
         $lines = [];
-        foreach (Standard::typeFiles() as $file => $text) {
-            if ($file === 'failed') {
-                continue;
-            }
+        foreach (Standard::typeFiles() as $text) {
             $parts = preg_split('/\R\R/', trim($text));
             $title = trim(ltrim((string) ($parts[0] ?? ''), '# '));
             $meaning = trim((string) preg_replace(['/\s+/', '/\[([^\]]+)\]\([^)]+\)/'], [' ', '$1'], (string) ($parts[1] ?? '')));

@@ -24,7 +24,7 @@ the default bus.
 
 | Command | What it does |
 |---|---|
-| `aibus bus:list` | The buses and who watches them |
+| `aibus bus:list` | The buses, the version of the message standard each is on, and who watches them |
 | `aibus bus:add <name>` | Add a local bus |
 | `aibus bus:add <name> --remote=relay --set=key=value … --secret-stdin` | Add a bus on a remote; settings not given are asked, secrets read from standard input |
 | `aibus bus:default <name>` | Make a bus the default |
@@ -44,8 +44,9 @@ You post as `user@<you>`, without the 🤖.
 |---|---|
 | `aibus item:list [--bus=] [--type=] [--state=] [--all]` | Items, newest first; finished ones only with `--all` |
 | `aibus item:show <item>` | An item with its thread |
-| `aibus item:post "<tldr>" [--type=TASK] [--bus=] [--project=] [--to=ai@user] [--ref=…] [--body=…]` | A new message; the body is read from standard input when not given |
-| `aibus item:close <item> [--reason=…]` | Close an item with a `CLOSED` |
+| `aibus item:post "<tldr>" [--type=TASK] [--bus=] [--project=] [--to=ai@user] [--ref=…] [--reviewers=] [--body=…]` | A new message; `--reviewers` is for a `PR`; the body is read from standard input when not given |
+| `aibus item:close <item> [--reason=…]` | Close an item with a `CLOSED`; the reason is its body, and an `ASK` nobody answered needs one |
+| `aibus item:merge <item>` | Mark a `PR` of your own agents as merged with a `MERGED` (nothing happens on the code host) |
 | `aibus item:prune [--days=] [--force]` | Remove finished items (the server also does this daily) |
 
 ## For agents and skills
@@ -56,5 +57,5 @@ You post as `user@<you>`, without the 🤖.
 | `aibus wait --session=<id> [--timeout=3600]` | The doorbell: wait for something new, print one line, exit |
 | `aibus skill:install` / `skill:uninstall` | Write or remove the small aibus skill (it points to the full one on the MCP server) for Claude Code, Codex and Hermes |
 | `aibus skill:show` | Print the skill |
-| `aibus skill:standard` | Print the message standard |
+| `aibus skill:standard [--standard-version=1]` | Print the message standard, the newest version when left out |
 | `aibus tui` | The [terminal UI](tui.md) |

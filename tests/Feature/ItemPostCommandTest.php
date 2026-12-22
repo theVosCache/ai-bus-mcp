@@ -16,3 +16,12 @@ it('posts a task as the user', function () {
 it('shows why a post is refused', function () {
     $this->artisan('item:post "Add a health check" --project=webshop-api --body=""')->expectsOutputToContain('needs a body')->assertExitCode(1);
 });
+
+it('asks for a number of reviewers, and passes on the warning', function () {
+    $this->artisan('item:post "Add a health check" --type=PR --project=webshop-api --body=Look. --ref=https://example.com/1 --reviewers=2')
+        ->expectsOutputToContain('This PR asks for 2 reviewers')->assertExitCode(0);
+
+    $id = serverClient()->call('message.list')['items'][0]['id'];
+    $this->artisan("item:show {$id}")->expectsOutputToContain('reviewers 0/2')->assertExitCode(0);
+    $this->artisan('item:list')->expectsOutputToContain('open 0/2')->assertExitCode(0);
+});

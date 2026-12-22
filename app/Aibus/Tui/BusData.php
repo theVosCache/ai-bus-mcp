@@ -19,7 +19,7 @@ use Throwable;
  */
 final class BusData
 {
-    /** The states of an item that is finished (standard v1). */
+    /** The states of an item that is finished (the message standard). */
     private const array FINISHED = ['done', 'cancelled', 'closed', 'merged'];
 
     /** The bus shown, or null for all buses. */
@@ -91,6 +91,9 @@ final class BusData
                     $items[] = $item;
                     if ($item['holder'] !== null) {
                         $held[$item['holder']][] = "{$name}/{$item['id']}";
+                    }
+                    foreach ($item['places'] ?? [] as $reviewer) {
+                        $held[$reviewer][] = "{$name}/{$item['id']}";
                     }
                     if ($item['addressed_to'] !== null && $item['state'] === 'open' && $item['type'] !== 'CHECK IN REQUEST') {
                         $waiting[$item['addressed_to']][] = "{$name}/{$item['id']}";
@@ -240,6 +243,24 @@ final class BusData
         return ($this->syncedAt !== null
             ? 'Last synced '.$this->syncedAt->copy()->setTimezone(date_default_timezone_get())->format('H:i:s')
             : 'Not synced yet').' · R: resync';
+    }
+
+    /**
+     * The state of an item; for a PR with review places also how many are taken, such as `open 1/2`.
+     *
+     * @param  array<string, mixed>  $item
+     */
+    public static function state(array $item): string
+    {
+        return $item['state'].(isset($item['reviewers']) ? ' '.count($item['places'])."/{$item['reviewers']}" : '');
+    }
+
+    /**
+     * The version of the message standard a bus is on.
+     */
+    public function standard(string $bus): int
+    {
+        return (int) (array_column($this->buses, 'standard', 'name')[$bus] ?? 1);
     }
 
     public static function age(string $time): string

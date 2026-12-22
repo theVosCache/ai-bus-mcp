@@ -11,14 +11,14 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 class SkillStandardCommand extends Command
 {
-    protected $signature = 'skill:standard {--standard-version=1 : The version of the standard}';
+    protected $signature = 'skill:standard {--standard-version= : The version of the standard; the newest when left out}';
 
     protected $description = 'Print the aibus message standard';
 
     public function handle(): int
     {
         try {
-            $text = Standard::text((int) $this->option('standard-version'));
+            $text = Standard::text((int) ($this->option('standard-version') ?? Standard::LATEST));
         } catch (InvalidArgumentException $exception) {
             $this->error($exception->getMessage());
 

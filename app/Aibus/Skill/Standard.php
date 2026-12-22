@@ -12,7 +12,7 @@ use InvalidArgumentException;
  */
 final class Standard
 {
-    public const int LATEST = 1;
+    public const int LATEST = 2;
 
     /**
      * @return array<string, string> the type files by name (without .md), sorted

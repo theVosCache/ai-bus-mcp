@@ -47,6 +47,28 @@ it('hands a task over between a Claude and a Codex session through mcp:start', f
         ->and(array_column($item['thread'], 'type'))->toBe(['TASK', 'CLAIM', 'DONE']);
 });
 
+it('reviews a PR on a claimed place through mcp:start, up to MERGED', function () {
+    $claude = aiSession('claude-code');
+    $codex = aiSession('codex-mcp-client');
+    $hermes = aiSession('');
+    $hermes->tool('bus_session', ['agent' => 'hermes@matthijs']);
+    $pr = $claude->tool('bus_post', ['type' => 'PR', 'project' => 'webshop-api', 'tldr' => 'Add a health check', 'body' => 'Look at the route.', 'refs' => ['https://example.com/pull/1'], 'reviewers' => 1]);
+    $reply = fn ($who, string $type, array $more = []) => $who->tool('bus_reply', ['id' => $pr['id'], 'type' => $type, 'tldr' => 'Here it is', ...$more]);
+
+    expect($reply($codex, 'APPROVED')['error'])->toContain('claim one first');
+    $reply($codex, 'CLAIM');
+    expect($reply($hermes, 'CLAIM')['error'])->toContain('asked for 1 reviewer and has it')
+        ->and($hermes->tool('bus_inbox')['buses']['local']['items'])->toBe([]);
+    $reply($codex, 'REQUEST CHANGES', ['body' => 'Add a test.', 'to' => 'claude@matthijs']);
+    $reply($claude, 'UPDATE');
+    expect($codex->tool('bus_inbox')['buses']['local']['items'][0])->toMatchArray(['id' => $pr['id'], 'new' => true, 'places' => ['codex@matthijs']]);
+    $reply($codex, 'APPROVED');
+    $reply($claude, 'MERGED');
+
+    expect($claude->tool('bus_get', ['id' => $pr['id']])['state'])->toBe('merged')
+        ->and($claude->tool('bus_buses')['buses'][0])->toMatchArray(['name' => 'local', 'standard' => 2]);
+});
+
 it('refuses a second Claude session on the same bus and allows it on another', function () {
     serverClient()->call('bus.add', ['name' => 'second']);
     $first = aiSession('claude-code');

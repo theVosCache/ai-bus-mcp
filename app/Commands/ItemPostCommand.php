@@ -17,6 +17,7 @@ class ItemPostCommand extends Command
         {--project= : The project name}
         {--to= : Addressed to one agent (ai@user)}
         {--ref=* : A ref (repeat for more)}
+        {--reviewers= : How many reviewers a PR asks for (1 when left out)}
         {--body= : The body; read from stdin when left out and stdin is not a terminal}';
 
     protected $description = 'Post a new message as yourself (user@<person>)';
@@ -35,6 +36,7 @@ class ItemPostCommand extends Command
             'tldr' => $this->argument('tldr'),
             'to' => $this->option('to'),
             'refs' => $this->option('ref'),
+            'reviewers' => $this->option('reviewers'),
             'body' => $body,
         ]);
         if ($posted === null) {
@@ -42,6 +44,9 @@ class ItemPostCommand extends Command
         }
 
         $this->info("Posted {$posted['bus']}/{$posted['id']}.");
+        foreach ($posted['warnings'] ?? [] as $warning) {
+            $this->warn($warning);
+        }
         $this->remoteResult($posted);
 
         return self::SUCCESS;
