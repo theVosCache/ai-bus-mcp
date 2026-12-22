@@ -9,20 +9,18 @@ use Illuminate\Support\Facades\DB;
 use stdClass;
 use TheVosCache\McpSuite\Abms\BusChecks;
 use TheVosCache\McpSuite\Abms\Thread;
-use TheVosCache\McpSuite\Abms\V1\MessageFormat as MessageFormatV1;
 use TheVosCache\McpSuite\Abms\Version;
 
 /**
  * Moves a bus from version 1 of the message standard to version 2: a local bus when the service starts, a remote bus when
- * its remote says it moved. Open threads go on. What still waits to be sent is written again in version 2; what version 2
- * does not allow is refused here, with the reason.
+ * its remote says it moved. Open threads go on. What still waits to be sent stays as it is: the remote may have stored it
+ * already. It is written again in version 2 (rewrite()) once the remote says that it did not.
  */
 final readonly class MoveToVersion2
 {
     public function __construct(
         private BusRegistry $buses,
         private BusStore $store,
-        private MessageFormatV1 $v1 = new MessageFormatV1,
         private BusChecks $checks = new BusChecks,
     ) {}
 
@@ -38,15 +36,11 @@ final readonly class MoveToVersion2
         }
     }
 
-    /**
-     * @return list<stdClass> the events that waited to be sent and are refused now
-     */
-    public function move(string $bus): array
+    public function move(string $bus): void
     {
-        return $this->db()->transaction(function () use ($bus): array {
+        $this->db()->transaction(function () use ($bus): void {
             $before = $this->states($bus);
             $this->buses->setStandard($bus, Version::V2);
-            $refused = $this->rewriteWaiting($bus);
 
             $items = $this->db()->table('events')->where('bus', $bus)->whereNotNull('item_id')->distinct()->pluck('item_id');
             foreach ($items as $item) {
@@ -63,8 +57,6 @@ final readonly class MoveToVersion2
                     $this->store->logActivity($bus, 'aibus', "version 2: {$item} {$state} -> {$now}", true);
                 }
             }
-
-            return $refused;
         });
     }
 
@@ -78,35 +70,27 @@ final readonly class MoveToVersion2
     }
 
     /**
-     * Oldest first, each checked in its thread as it is with what waited before it.
+     * Writes a message that waits in version 1 again in version 2, checked in its thread as it is with what waited before
+     * it. Only for a message the remote said it does not have: whether it had stored one, only the remote knows.
      *
-     * @return list<stdClass>
+     * @return ?list<string> why version 2 does not allow it, empty when it is written again; null when it is not in version 1
      */
-    private function rewriteWaiting(string $bus): array
+    public function rewrite(string $bus, stdClass $event): ?array
     {
-        $refused = [];
-        $waiting = $this->db()->table('events')->where('bus', $bus)->where('remote_state', BusStore::PENDING)->orderBy('id')->get();
-
-        foreach ($waiting as $event) {
-            $message = $this->v1->parse((string) $event->text)->message?->inVersion(Version::V2);
-            if ($message === null) {
-                continue;
-            }
-            $texts = $event->item_id === null ? [] : $this->store->threadEvents($bus, (string) $event->item_id)
-                ->where(fn ($query) => $query->where('remote_state', '!=', BusStore::PENDING)->orWhere('id', '<', $event->id))
-                ->pluck('text')->map(fn ($text): string => (string) $text)->all();
-            $problems = $this->checks->check($message, $this->buses->kind($bus), Thread::fromTexts(array_values($texts), Version::V2)->thread);
-
-            if ($problems === []) {
-                $this->db()->table('events')->where('id', $event->id)->update(['text' => $this->store->render($message)]);
-            } else {
-                $this->store->markRefused((int) $event->id, $problems);
-                $event->remote_error = json_encode($problems);
-                $refused[] = $event;
-            }
+        $message = $this->store->read($bus, (string) $event->text)->message;
+        if ($message === null || $message->version !== Version::V1) {
+            return null;
+        }
+        $message = $message->inVersion(Version::V2);
+        $texts = $event->item_id === null ? [] : $this->store->threadEvents($bus, (string) $event->item_id)
+            ->where(fn ($query) => $query->where('remote_state', '!=', BusStore::PENDING)->orWhere('id', '<', $event->id))
+            ->pluck('text')->map(fn ($text): string => (string) $text)->all();
+        $problems = $this->checks->check($message, $this->buses->kind($bus), Thread::fromTexts(array_values($texts), Version::V2)->thread);
+        if ($problems === []) {
+            $this->db()->table('events')->where('id', $event->id)->update(['text' => $this->store->render($message)]);
         }
 
-        return $refused;
+        return $problems;
     }
 
     private function db(): Connection

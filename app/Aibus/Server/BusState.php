@@ -421,8 +421,9 @@ final class BusState
             return;
         }
 
-        // A CHECK IN REQUEST for an AI that watches from a live session is answered for it.
-        if ($posted->type === 'CHECK IN REQUEST' && $posted->addressedTo !== null) {
+        // A CHECK IN REQUEST for an AI that watches from a live session is answered for it; not when its answer came along
+        // (the same AI on another laptop).
+        if ($posted->type === 'CHECK IN REQUEST' && $posted->addressedTo !== null && $this->store->get($posted->bus, (string) $posted->id)['state'] === 'open') {
             $addressee = AgentId::parse($posted->addressedTo);
             foreach ($this->sessions as $session) {
                 if ($session->agent->equals($addressee) && isset($session->watching[$posted->bus])) {

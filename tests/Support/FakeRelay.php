@@ -43,8 +43,11 @@ final class FakeRelay implements RemoteDriver
     /** Set to make the relay refuse every call because this aibus is too old for the bus (426), with this message. */
     public ?string $updateNeeded = null;
 
-    /** Set to store pushes without the answer reaching aibus. */
-    public bool $loseAnswers = false;
+    /** Set to store pushes and answer with this error all the same: `unreachable`, or `http_504` from a proxy. */
+    public ?string $loseAnswers = null;
+
+    /** Set to move the bus to version 2 right after the next push was stored. */
+    public bool $moveAfterPush = false;
 
     /** @var array<string, list<array<string, mixed>>> events per relay bus */
     public array $events = [];
@@ -107,8 +110,12 @@ final class FakeRelay implements RemoteDriver
 
                 return $this->relay->call(function () use ($text, $clientRef) {
                     $event = $this->relay->pushTo($this->channel, $text, $clientRef);
-                    if ($this->relay->loseAnswers) {
-                        throw RemoteError::unreachable('the answer got lost');
+                    if ($this->relay->moveAfterPush) {
+                        $this->relay->moveAfterPush = false;
+                        $this->relay->standard[$this->channel] = Version::V2;
+                    }
+                    if ($this->relay->loseAnswers !== null) {
+                        throw new RemoteError('The answer got lost.', $this->relay->loseAnswers);
                     }
 
                     return new RemoteEvent($event['seq'], (string) $event['seq'], $event['text'], $event['created_at']);

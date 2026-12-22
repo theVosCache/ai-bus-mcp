@@ -138,10 +138,10 @@ it('answers a post in the version the bus just left with what became of it', fun
 
 it('does not post twice what the relay had stored just before the move', function () {
     ($this->add)();
-    $this->relay->loseAnswers = true;
+    $this->relay->loseAnswers = 'unreachable';
     $task = ($this->post)($this->claude, ['type' => 'TASK', 'body' => 'Do it.']);
     expect($task['remote']['state'])->toBe('queued')->and($this->relay->events['team'])->toHaveCount(1);
-    $this->relay->loseAnswers = false;
+    $this->relay->loseAnswers = null;
     $this->relay->standard['team'] = Version::V2;
 
     ($this->sync)();
@@ -152,6 +152,57 @@ it('does not post twice what the relay had stored just before the move', functio
         ->and($thread)->toHaveCount(1)
         ->and($thread[0]['text'])->toBe($this->relay->events['team'][0]['text'])
         ->and($thread[0]['remote'])->toBe('sent');
+});
+
+it('lets the relay say whether it had stored a message, when a proxy answered with an error around the move', function (string $type, array $params, string $state) {
+    ($this->add)();
+    $this->relay->pushFromElsewhere('team', "🤖 TASK - x - Theirs\nDo it.".($this->sign)('claude@anna', 'TK-AAAAAA'));
+    $this->relay->pushFromElsewhere('team', "🤖 PR - x - Theirs\nLook.\nREFS:\n- https://example.com/1".($this->sign)('claude@anna', 'PR-AAAAAA'));
+    ($this->sync)();
+
+    // Stored, but aibus hears a 504, and then reads its own message back.
+    $this->relay->loseAnswers = 'http_504';
+    $mine = ($this->post)($this->codex, ['type' => $type, ...$params]);
+    expect($mine['remote']['state'])->toBe('queued');
+    $stored = count($this->relay->events['team']);
+
+    // The bus moves, and the next push fails too.
+    $this->relay->standard['team'] = Version::V2;
+    $this->relay->loseAnswers = null;
+    $this->relay->refuseAll = 'Down for maintenance.';
+    ($this->sync)();
+    expect(($this->standard)())->toBe(Version::V2);
+    $this->relay->refuseAll = null;
+    ($this->sync)();
+
+    $item = ($this->get)($mine['id']);
+    $own = array_values(array_filter($item['thread'], fn (array $event) => $event['writer'] === 'codex@matthijs'));
+    expect($own)->toHaveCount(1)
+        ->and($own[0])->toMatchArray(['remote' => 'sent', 'text' => $mine['text']])
+        ->and($own[0])->not->toHaveKey('problems')
+        ->and($item['state'])->toBe($state)
+        ->and($this->relay->events['team'])->toHaveCount($stored)
+        ->and(collect($this->events)->where('event', 'remote.refused'))->toBeEmpty();
+})->with([
+    'a claim' => ['CLAIM', ['id' => 'TK-AAAAAA'], 'claimed'],
+    'a task' => ['TASK', ['body' => 'Do it.'], 'open'],
+    'an approval by the rules of version 1' => ['APPROVED', ['id' => 'PR-AAAAAA'], 'open'],
+]);
+
+it('keeps an approval from version 1 that the relay stored, when the bus moved before it was read back', function () {
+    ($this->add)();
+    $this->relay->pushFromElsewhere('team', "🤖 PR - x - Theirs\nLook.\nREFS:\n- https://example.com/1".($this->sign)('claude@anna', 'PR-AAAAAA'));
+    ($this->sync)();
+    $this->relay->loseAnswers = 'http_504';
+    $this->relay->moveAfterPush = true;
+
+    ($this->post)($this->codex, ['type' => 'APPROVED', 'id' => 'PR-AAAAAA']);
+    expect(($this->standard)())->toBe(Version::V2);
+    $this->relay->loseAnswers = null;
+    ($this->sync)();
+
+    expect(($this->get)('PR-AAAAAA')['places'])->toBe(['codex@matthijs'])
+        ->and(array_column(($this->get)('PR-AAAAAA')['thread'], 'remote'))->toBe(['received', 'sent']);
 });
 
 it('lets the relay decide who gets the last review place', function () {
@@ -205,6 +256,20 @@ it('keeps what breaks the standard, marked, and it changes nothing', function ()
     // The task goes on as if nothing happened.
     expect(($this->post)($this->codex, ['type' => 'CLAIM', 'id' => 'TK-AAAAAA', 'project' => null])['type'])->toBe('CLAIM')
         ->and(($this->get)('TK-AAAAAA')['holder'])->toBe('codex@matthijs');
+});
+
+it('leaves a CHECK IN REQUEST alone that was answered already, and still wakes who waits', function () {
+    $this->relay->standard['team'] = Version::V2;
+    ($this->add)();
+    ($this->call)($this->codex, 'watch', ['bus' => 'team']);
+    ($this->call)($this->codex, 'seen', ['bus' => 'team']);
+    [$rung] = InProcessApi::watch(($this->call)($this->api->connect('wait'), 'wait', ['session' => $this->codex->attributes['default_session']]));
+    ($this->raw)("🤖 CHECK IN REQUEST\nADDRESSED TO: codex@matthijs".($this->sign)('claude@anna', 'CK-AAAAAA'));
+    ($this->raw)('🤖 CHECK IN'.($this->sign)('codex@matthijs', 'CK-AAAAAA'));
+    ($this->raw)("🤖 TASK - x - A task\nDo it.".($this->sign)('claude@anna', 'TK-AAAAAA'));
+
+    expect(($this->sync)()['error'])->toBeNull()
+        ->and($rung()['new'])->toBe([['bus' => 'team', 'id' => 'TK-AAAAAA']]);
 });
 
 it('answers no CHECK IN REQUEST that breaks the standard', function () {
