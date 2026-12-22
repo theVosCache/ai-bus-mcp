@@ -13,7 +13,7 @@ use TheVosCache\McpSuite\Service\Server\Call;
 use TheVosCache\McpSuite\Service\Server\Deferred;
 
 /**
- * The messages: message.list, message.get, message.post, message.reply, message.close, history and prune.
+ * The messages: message.list, message.get, message.post, message.reply, message.close, message.merge, history and prune.
  */
 final class MessageMethods extends Methods
 {
@@ -25,6 +25,7 @@ final class MessageMethods extends Methods
             'message.post' => fn (Call $call): array|Deferred => $this->post($call, 'message.post', $call->params),
             'message.reply' => fn (Call $call): array|Deferred => $this->post($call, 'message.reply', $call->params),
             'message.close' => fn (Call $call): array|Deferred => $this->post($call, 'message.reply', [...$call->params, 'type' => 'CLOSED', 'tldr' => $call->params['tldr'] ?? 'Closed']),
+            'message.merge' => fn (Call $call): array|Deferred => $this->post($call, 'message.reply', [...$call->params, 'type' => 'MERGED', 'tldr' => $call->params['tldr'] ?? 'Merged']),
             'history' => fn (Call $call): array => ['events' => $this->state->store->history(isset($call->params['bus']) ? $this->state->buses->resolve((string) $call->params['bus']) : null, (int) ($call->params['limit'] ?? 100))],
             'prune' => $this->prune(...),
         ];
@@ -61,11 +62,12 @@ final class MessageMethods extends Methods
         }
         $this->state->touch($call->connection, $params);
 
+        $message = [...$posted->toArray(), ...($posted->warnings !== [] ? ['warnings' => $posted->warnings] : [])];
         if ($posted->remoteState !== BusStore::PENDING) {
-            return $posted->toArray();
+            return $message;
         }
 
-        $answer = fn () => [...$posted->toArray(), 'remote' => $this->remoteAnswer($posted)];
+        $answer = fn () => [...$message, 'remote' => $this->remoteAnswer($posted)];
 
         return $this->state->later($this->state->remoteSync->sync($bus)->then($answer), BusState::REMOTE_POST_SECONDS, $answer);
     }

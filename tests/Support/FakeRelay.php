@@ -14,8 +14,10 @@ use App\Aibus\RemoteDrivers\RemoteDriver;
 use React\Promise\PromiseInterface;
 use TheVosCache\McpSuite\Abms\BusChecks;
 use TheVosCache\McpSuite\Abms\BusKind;
+use TheVosCache\McpSuite\Abms\MessageFormat;
 use TheVosCache\McpSuite\Abms\Thread;
-use TheVosCache\McpSuite\Abms\V1\MessageFormat;
+use TheVosCache\McpSuite\Abms\V1\MessageFormat as MessageFormatV1;
+use TheVosCache\McpSuite\Abms\Version;
 
 use function React\Promise\reject;
 use function React\Promise\resolve;
@@ -31,6 +33,21 @@ final class FakeRelay implements RemoteDriver
 
     /** Set to make the relay refuse pushes the way it refuses a non-member (403, not for good). */
     public ?string $refuseAll = null;
+
+    /** @var array<string, Version> the version of the message standard per relay bus; version 1 when it is not here */
+    public array $standard = [];
+
+    /** Turn off for a relay from before versions: it says nothing about them and only takes version 1. */
+    public bool $tellsStandard = true;
+
+    /** Set to make the relay refuse every call because this aibus is too old for the bus (426), with this message. */
+    public ?string $updateNeeded = null;
+
+    /** Set to store pushes and answer with this error all the same: `unreachable`, or `http_504` from a proxy. */
+    public ?string $loseAnswers = null;
+
+    /** Set to move the bus to version 2 right after the next push was stored. */
+    public bool $moveAfterPush = false;
 
     /** @var array<string, list<array<string, mixed>>> events per relay bus */
     public array $events = [];
@@ -93,6 +110,13 @@ final class FakeRelay implements RemoteDriver
 
                 return $this->relay->call(function () use ($text, $clientRef) {
                     $event = $this->relay->pushTo($this->channel, $text, $clientRef);
+                    if ($this->relay->moveAfterPush) {
+                        $this->relay->moveAfterPush = false;
+                        $this->relay->standard[$this->channel] = Version::V2;
+                    }
+                    if ($this->relay->loseAnswers !== null) {
+                        throw new RemoteError('The answer got lost.', $this->relay->loseAnswers);
+                    }
 
                     return new RemoteEvent($event['seq'], (string) $event['seq'], $event['text'], $event['created_at']);
                 });
@@ -111,6 +135,7 @@ final class FakeRelay implements RemoteDriver
                     return new RemotePage(
                         array_map(fn (array $event) => new RemoteEvent($event['seq'], (string) $event['seq'], $event['text'], $event['created_at']), $page['events']),
                         (string) $page['next_after'],
+                        standard: $page['standard'] ?? null,
                     );
                 });
             }
@@ -152,6 +177,7 @@ final class FakeRelay implements RemoteDriver
         if ($this->refuseAll !== null) {
             throw new RemoteError($this->refuseAll, 'refused');
         }
+        $this->checkVersion();
         $this->pushes++;
 
         foreach ($this->events[$channel] ?? [] as $event) {
@@ -164,14 +190,38 @@ final class FakeRelay implements RemoteDriver
     }
 
     /**
-     * @return array{events: list<array<string, mixed>>, next_after: int}
+     * @return array{events: list<array<string, mixed>>, next_after: int, standard?: int}
      */
     public function pullFrom(string $channel, int $after, int $limit): array
     {
         $this->pulls++;
+        $this->checkVersion();
         $events = array_slice(array_values(array_filter($this->events[$channel] ?? [], fn (array $event) => $event['seq'] > $after)), 0, $limit);
 
-        return ['events' => array_map(fn (array $event) => array_diff_key($event, ['client_ref' => 1, 'person' => 1]), $events), 'next_after' => $events === [] ? $after : end($events)['seq']];
+        return ['events' => array_map(fn (array $event) => array_diff_key($event, ['client_ref' => 1, 'person' => 1]), $events), 'next_after' => $events === [] ? $after : end($events)['seq'],
+            ...($this->tellsStandard ? ['standard' => $this->standardOf($channel)->value] : [])];
+    }
+
+    /**
+     * A text that is there without any check, as a remote without the relay's rules could hold it.
+     */
+    public function raw(string $channel, string $text): void
+    {
+        $seq = count($this->events[$channel] ?? []) + 1;
+        $id = preg_match('/ - ([A-Z]{2}-[A-Z0-9]{6})(?: - ABMS V\d+)?$/', $text, $match) === 1 ? $match[1] : null;
+        $this->events[$channel][] = ['seq' => $seq, 'bus' => $channel, 'id' => $id, 'type' => '', 'text' => $text, 'created_at' => date(DATE_ATOM), 'client_ref' => "raw-{$seq}", 'person' => ''];
+    }
+
+    private function standardOf(string $channel): Version
+    {
+        return $this->standard[$channel] ?? Version::V1;
+    }
+
+    private function checkVersion(): void
+    {
+        if ($this->updateNeeded !== null) {
+            throw new RemoteError($this->updateNeeded, 'update_needed');
+        }
     }
 
     /**
@@ -197,11 +247,17 @@ final class FakeRelay implements RemoteDriver
      */
     private function store(string $channel, string $text, string $clientRef, string $person): array
     {
-        $format = new MessageFormat;
+        $bus = $this->standardOf($channel);
+        $format = $this->tellsStandard ? new MessageFormat : new MessageFormatV1;
         $message = $format->parse($text)->message ?? throw new RemoteError('Not a standard message.', 'not_standard', ['Not a standard message.'], true);
 
         if ($message->writer()?->user !== $person) {
             throw new RemoteError("This token belongs to {$person}.", 'refused');
+        }
+
+        if ($message->version !== $bus) {
+            $problem = "This bus is on ABMS V{$bus->value}; this message is written in ABMS V{$message->version->value}.";
+            throw new RemoteError("Nothing was stored: {$problem}", 'wrong_version', [$problem], true, $bus->value);
         }
 
         $thread = null;
@@ -211,10 +267,7 @@ final class FakeRelay implements RemoteDriver
                 if ($message->isOpening() && $message->type->value !== 'FYI') {
                     throw new RemoteError("There is already a message {$message->id} on this bus. Use a new id.", 'id_taken', [], true);
                 }
-                $thread = Thread::open($format->parse((string) array_shift($texts))->message);
-                foreach ($texts as $reply) {
-                    $thread = $thread->with($format->parse((string) $reply)->message);
-                }
+                $thread = Thread::fromTexts(array_values($texts), $bus)->thread;
             }
         }
 

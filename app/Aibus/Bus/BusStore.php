@@ -9,31 +9,36 @@ use Closure;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use stdClass;
 use TheVosCache\McpSuite\Abms\AgentId;
 use TheVosCache\McpSuite\Abms\BusChecks;
+use TheVosCache\McpSuite\Abms\Compliance;
 use TheVosCache\McpSuite\Abms\HeaderShape;
 use TheVosCache\McpSuite\Abms\ItemState;
 use TheVosCache\McpSuite\Abms\Message;
+use TheVosCache\McpSuite\Abms\MessageFormat;
 use TheVosCache\McpSuite\Abms\MessageId;
 use TheVosCache\McpSuite\Abms\MessageType;
+use TheVosCache\McpSuite\Abms\ParsedMessage;
 use TheVosCache\McpSuite\Abms\Ref;
 use TheVosCache\McpSuite\Abms\RefKind;
 use TheVosCache\McpSuite\Abms\Thread;
-use TheVosCache\McpSuite\Abms\V1\MessageFormat;
-use TheVosCache\McpSuite\Abms\V1\TypeRules;
+use TheVosCache\McpSuite\Abms\V1\MessageFormat as MessageFormatV1;
+use TheVosCache\McpSuite\Abms\V1\TypeRules as TypeRulesV1;
+use TheVosCache\McpSuite\Abms\Version;
 
 /**
  * Everything on the buses: posting (checked against the standard and the thread), items and their threads, seen
  * marks and who watches which bus. Only the server uses it; the server is the only writer, so a claim is decided here
  * in one transaction.
  *
- * It writes and reads version 1 of the message standard only (the package's V1\MessageFormat). A text in version 2 is read as
- * version 1 too: its signature is wrong then, so it is skipped; a JOINED or LEFT has none and is kept. Version 2 comes with
- * a version per bus.
+ * Each bus is on a version of the message standard. On version 1 everything is as in aibus 0.5.0: only version 1 is written
+ * and read (the package's V1\MessageFormat). On version 2 a thread can hold messages of both, and a message that breaks the
+ * standard is kept with its problems and changes nothing.
  */
 final class BusStore
 {
@@ -49,6 +54,9 @@ final class BusStore
 
     public const string REFUSED = 'refused';
 
+    /** The type of a 🤖 message whose type aibus does not know. */
+    public const string UNKNOWN_TYPE = 'UNKNOWN';
+
     /** The order of a thread: what the remote ordered first (its seq), then what is still waiting, as posted. */
     private const string ORDER = 'remote_seq is null, remote_seq, id';
 
@@ -58,6 +66,7 @@ final class BusStore
     public function __construct(
         private readonly BusRegistry $buses,
         private readonly MessageFormat $format = new MessageFormat,
+        private readonly MessageFormatV1 $v1 = new MessageFormatV1,
         private readonly BusChecks $checks = new BusChecks,
     ) {}
 
@@ -72,6 +81,19 @@ final class BusStore
     }
 
     /**
+     * Reads a text as the version the bus is on does.
+     */
+    public function read(string $bus, string $text): ParsedMessage
+    {
+        return $this->buses->standard($bus) === Version::V1 ? $this->v1->parse($text) : $this->format->parse($text);
+    }
+
+    public function render(Message $message): string
+    {
+        return $this->format->render($message);
+    }
+
+    /**
      * A reply without a project name takes the one of its opening message.
      *
      * @param  ?Closure(int, int): int  $randomInt  for tests
@@ -81,6 +103,7 @@ final class BusStore
     public function post(string $bus, Draft $draft, AgentId $writer, ?Closure $randomInt = null): Posted
     {
         $bus = $this->buses->resolve($bus);
+        $standard = $this->buses->standard($bus);
         $type = MessageType::tryFrom($draft->type)
             ?? throw BusException::invalid("'{$draft->type}' is not a message type. Types: ".implode(', ', array_map(fn ($t) => $t->value, MessageType::cases())).'.');
 
@@ -101,7 +124,11 @@ final class BusStore
             }
         }
 
-        return $this->db()->transaction(function () use ($bus, $type, $draft, $writer, $refs, $addressedTo, $problems, $randomInt) {
+        if ($standard === Version::V1 && $draft->reviewers !== null) {
+            $problems[] = "Bus '{$bus}' is on version 1 of the message standard, where a PR does not say how many reviewers it asks for. Leave reviewers out.";
+        }
+
+        return $this->db()->transaction(function () use ($bus, $standard, $type, $draft, $writer, $refs, $addressedTo, $problems, $randomInt) {
             $id = null;
             $thread = null;
             if ($type->hasThread()) {
@@ -120,7 +147,7 @@ final class BusStore
 
             $message = new Message(
                 type: $type,
-                project: $type->hasThread() ? ($draft->project ?? (TypeRules::headerShape($type) === HeaderShape::Project ? $thread?->opening->project : null)) : null,
+                project: $type->hasThread() ? ($draft->project ?? (self::takesProject($type, $standard) ? $thread?->opening->project : null)) : null,
                 tldr: $draft->tldr,
                 agent: $type->hasThread() ? null : $writer,
                 addressedTo: $addressedTo,
@@ -129,6 +156,8 @@ final class BusStore
                 claims: $type === MessageType::Left ? $this->claimsOf($bus, $writer) : [],
                 signer: $type->hasThread() ? $writer : null,
                 id: $id,
+                reviewers: $draft->reviewers ?? ($type === MessageType::Pr && $standard !== Version::V1 ? 1 : null),
+                version: $standard,
             );
 
             $depth = $type === MessageType::Task ? $this->referencedDepth($bus, $refs) : null;
@@ -154,6 +183,14 @@ final class BusStore
     }
 
     /**
+     * Whether a reply without a project name gets the one of its thread: in version 1 not the types that may go without.
+     */
+    private static function takesProject(MessageType $type, Version $standard): bool
+    {
+        return $standard !== Version::V1 || TypeRulesV1::headerShape($type) === HeaderShape::Project;
+    }
+
+    /**
      * The thread of an item, or null when the bus has no message with that id.
      */
     public function thread(string $bus, MessageId $id): ?Thread
@@ -163,13 +200,17 @@ final class BusStore
             return null;
         }
 
-        $opening = $this->format->parse((string) $texts->shift())->message;
+        if ($this->buses->standard($bus) !== Version::V1) {
+            return Thread::fromTexts(self::texts($texts), Version::V2)->thread;
+        }
+
+        $opening = $this->v1->parse((string) $texts->shift())->message;
         if ($opening === null) {
             return null;
         }
         $thread = Thread::open($opening);
         foreach ($texts as $text) {
-            $reply = $this->format->parse((string) $text)->message;
+            $reply = $this->v1->parse((string) $text)->message;
             if ($reply !== null) {
                 $thread = $thread->with($reply);
             }
@@ -194,6 +235,11 @@ final class BusStore
             'thread' => $this->db()->table('events')->where('bus', $bus)->where('item_id', $item->id)->orderByRaw(self::ORDER)->get()
                 ->map(fn ($event) => $this->eventArray($event))->all(),
         ];
+    }
+
+    public function isAnswered(string $bus, string $id): bool
+    {
+        return $this->db()->table('items')->where('bus', $bus)->where('id', $id)->where('state', ItemState::Answered->value)->exists();
     }
 
     /**
@@ -221,7 +267,8 @@ final class BusStore
 
     /**
      * What is there for an agent on a bus: open items for it or for anyone (not its own), and its own items or the
-     * tasks it holds when someone else wrote in them since its seen mark. New ones first.
+     * tasks and review places it holds when someone else wrote in them since its seen mark. New ones first. A PR on
+     * version 2 is there for an agent while it needs reviewers, or when the agent holds a place.
      *
      * @return list<array<string, mixed>>
      */
@@ -232,7 +279,7 @@ final class BusStore
         $since ??= $this->seenMark($bus, $agent);
 
         $newItems = $this->db()->table('events')
-            ->where('bus', $bus)->where('id', '>', $since)->where('writer', '!=', $me)->whereNotNull('item_id')
+            ->where('bus', $bus)->where('id', '>', $since)->where('writer', '!=', $me)->whereNotNull('item_id')->whereNull('problems')
             ->pluck('item_id')->unique()->all();
 
         $items = $this->db()->table('items')->where('bus', $bus)
@@ -240,10 +287,13 @@ final class BusStore
                 $query->where(function ($open) use ($me) {
                     $open->whereNull('finished_at')->where('poster', '!=', $me)
                         ->where(fn ($to) => $to->whereNull('addressed_to')->orWhere('addressed_to', $me))
-                        ->where(fn ($type) => $type->whereIn('type', ['ASK', 'FYI', 'PR'])->orWhere(fn ($task) => $task->where('type', 'TASK')->where('state', 'open')));
+                        ->where(fn ($type) => $type->whereIn('type', ['ASK', 'FYI'])
+                            ->orWhere(fn ($pr) => $pr->where('type', 'PR')
+                                ->where(fn ($place) => $place->whereNull('reviewers')->orWhereRaw('json_array_length(places) < reviewers')->orWhereJsonContains('places', $me)))
+                            ->orWhere(fn ($task) => $task->where('type', 'TASK')->where('state', 'open')));
                 })->orWhere(function ($mine) use ($me, $newItems) {
                     $mine->whereIn('id', $newItems)
-                        ->where(fn ($who) => $who->where('poster', $me)->orWhere('holder', $me)
+                        ->where(fn ($who) => $who->where('poster', $me)->orWhere('holder', $me)->orWhereJsonContains('places', $me)
                             ->orWhere(fn ($to) => $to->where('addressed_to', $me)->where('type', '!=', 'CHECK IN REQUEST')));
                 });
             })
@@ -482,7 +532,9 @@ final class BusStore
                 return;
             }
             $this->db()->table('events')->where('bus', $row->bus)->where('remote_seq', $seq)->where('id', '!=', $event)->delete();
-            $this->db()->table('events')->where('id', $event)->update(['remote_state' => self::SENT, 'remote_seq' => $seq, 'remote_ref' => $stored->ref, 'remote_error' => null]);
+            $this->db()->table('events')->where('id', $event)->update(['remote_state' => self::SENT, 'remote_seq' => $seq, 'remote_ref' => $stored->ref, 'remote_error' => null,
+                // The remote may hold it as it was written before the bus moved to version 2.
+                ...($stored->text !== '' && $this->buses->standard($row->bus) !== Version::V1 ? ['text' => $stored->text] : [])]);
             if ($row->item_id !== null) {
                 $this->rebuildItem($row->bus, $row->item_id);
             }
@@ -532,7 +584,8 @@ final class BusStore
     /**
      * Events read from the remote: stored in the remote's order, items rebuilt, and the cursor moved on, in one
      * transaction. An event this server already has (by its order) is skipped. Type, id and writer come from the
-     * text. The post listeners hear about each new one, as for a local post.
+     * text. On version 2 a 🤖 message that breaks the standard is kept too, marked with its problems. The post
+     * listeners hear about each new one, as for a local post.
      *
      * @param  list<RemoteEvent>  $events
      * @return int how many were new
@@ -541,27 +594,32 @@ final class BusStore
     {
         return $this->db()->transaction(function () use ($bus, $events, $cursor) {
             $new = 0;
+            $isV1 = $this->buses->standard($bus) === Version::V1;
             foreach ($events as $event) {
                 if ($event->order <= 0 || $event->text === '' || $this->db()->table('events')->where('bus', $bus)->where('remote_seq', $event->order)->exists()) {
                     continue;
                 }
-                $message = $this->format->parse($event->text)->message;
+                $parsed = $this->read($bus, $event->text);
+                $message = $parsed->message;
                 $writer = $message?->writer();
-                if ($message === null || $writer === null) {
+                $kept = $isV1 ? $message !== null && $writer !== null : $parsed->compliance !== Compliance::Person;
+                if (! $kept) {
                     // Not in the aibus standard: kept for nothing yet (a person's message on a chat remote is a later step).
                     continue;
                 }
 
-                $itemId = $message->id?->value;
-                $addressedTo = $message->addressedTo !== null ? (string) $message->addressedTo : null;
-                $type = $message->type->value;
+                $itemId = ($isV1 ? $message?->id : $parsed->threadId())?->value;
+                $addressedTo = $message?->addressedTo !== null ? (string) $message->addressedTo : null;
+                $type = $message !== null ? $message->type->value : self::UNKNOWN_TYPE;
+                $writer = (string) ($writer ?? $parsed->writer() ?? 'unknown');
                 $id = (int) $this->db()->table('events')->insertGetId([
                     'bus' => $bus,
                     'item_id' => $itemId,
                     'type' => $type,
-                    'writer' => (string) $writer,
+                    'writer' => $writer,
                     'addressed_to' => $addressedTo,
                     'text' => $event->text,
+                    'problems' => $isV1 || $parsed->followsStandard() ? null : json_encode($parsed->problems),
                     'remote_state' => self::RECEIVED,
                     'remote_seq' => $event->order,
                     'remote_ref' => $event->ref,
@@ -573,7 +631,9 @@ final class BusStore
                 $this->logActivity($bus, $writer, 'receive '.$type, true, $id);
                 $new++;
 
-                $posted = new Posted($bus, $id, $itemId, $type, (string) $writer, $addressedTo, $event->text, self::RECEIVED);
+                // In a thread the rebuild decided whether it counts.
+                $problems = self::stringsOf($this->db()->table('events')->where('id', $id)->value('problems'));
+                $posted = new Posted($bus, $id, $itemId, $type, $writer, $addressedTo, $event->text, self::RECEIVED, $problems);
                 $this->db()->afterCommit(function () use ($posted) {
                     foreach ($this->listeners as $listener) {
                         $listener($posted);
@@ -623,16 +683,86 @@ final class BusStore
 
     /**
      * Rebuilds an item from its thread in the remote's order, leaving out refused events and replies the thread does
-     * not allow (they wait to be refused by the remote). Removes the item when nothing of it is left.
+     * not allow (they wait to be refused by the remote). Removes the item when nothing of it is left. On version 2 the
+     * events get the problems that keep them from counting.
      */
     public function rebuildItem(string $bus, string $id): void
     {
         $events = $this->threadEvents($bus, $id)->get();
+        [$thread, $opening, $last] = $this->buses->standard($bus) === Version::V1 ? $this->replayV1($events) : $this->replay($events);
+
+        if ($thread === null || $opening === null) {
+            $this->db()->table('items')->where('bus', $bus)->where('id', $id)->delete();
+
+            return;
+        }
+
+        $existing = $this->db()->table('items')->where('bus', $bus)->where('id', $id)->first();
+        $finished = $thread->isFinished();
+        $row = [
+            'type' => $thread->opening->type->value,
+            'state' => $thread->state->value,
+            'poster' => (string) $thread->opening->writer(),
+            'addressed_to' => $thread->opening->addressedTo !== null ? (string) $thread->opening->addressedTo : null,
+            'holder' => $thread->holder !== null ? (string) $thread->holder : null,
+            'project' => $thread->opening->project,
+            'tldr' => (string) $thread->opening->tldr,
+            'last_event' => $last,
+            ...self::places($thread),
+            'updated_at' => now(),
+            'finished_at' => $finished ? ($existing->finished_at ?? now()) : null,
+        ];
+
+        if ($existing === null) {
+            $depth = $thread->opening->type === MessageType::Task ? $this->referencedDepth($bus, $thread->opening->refs) : null;
+            $this->db()->table('items')->insert([
+                ...$row,
+                'bus' => $bus,
+                'id' => $id,
+                'depth' => BusChecks::chainDepth($depth),
+                'created_at' => $opening->created_at,
+            ]);
+        } else {
+            $this->db()->table('items')->where('bus', $bus)->where('id', $id)->update($row);
+        }
+    }
+
+    /**
+     * @param  Collection<int, stdClass>  $events
+     * @return array{?Thread, ?stdClass, int} the thread, the event that opened it and the last one that counts
+     */
+    private function replay(Collection $events): array
+    {
+        $stored = Thread::fromTexts(self::texts($events->pluck('text')), Version::V2);
+        $opening = null;
+        $last = 0;
+        foreach ($events->values() as $i => $event) {
+            $counts = ! isset($stored->skipped[$i]);
+            // What still waits to be sent is not marked: the remote decides about it.
+            $problems = $counts || $event->remote_state === self::PENDING ? null : json_encode($stored->skipped[$i]);
+            if ($problems !== $event->problems) {
+                $this->db()->table('events')->where('id', $event->id)->update(['problems' => $problems]);
+            }
+            if ($counts) {
+                $opening ??= $event;
+                $last = max($last, (int) $event->id);
+            }
+        }
+
+        return [$stored->thread, $opening, $last];
+    }
+
+    /**
+     * @param  Collection<int, stdClass>  $events
+     * @return array{?Thread, ?stdClass, int}
+     */
+    private function replayV1(Collection $events): array
+    {
         $thread = null;
         $opening = null;
         $last = 0;
         foreach ($events as $event) {
-            $message = $this->format->parse((string) $event->text)->message;
+            $message = $this->v1->parse((string) $event->text)->message;
             if ($message === null) {
                 continue;
             }
@@ -652,46 +782,46 @@ final class BusStore
             $last = max($last, (int) $event->id);
         }
 
-        if ($thread === null) {
-            $this->db()->table('items')->where('bus', $bus)->where('id', $id)->delete();
-
-            return;
-        }
-
-        $existing = $this->db()->table('items')->where('bus', $bus)->where('id', $id)->first();
-        $finished = $thread->isFinished();
-        $row = [
-            'type' => $thread->opening->type->value,
-            'state' => $thread->state->value,
-            'poster' => (string) $thread->opening->writer(),
-            'addressed_to' => $thread->opening->addressedTo !== null ? (string) $thread->opening->addressedTo : null,
-            'holder' => $thread->holder !== null ? (string) $thread->holder : null,
-            'project' => $thread->opening->project,
-            'tldr' => (string) $thread->opening->tldr,
-            'last_event' => $last,
-            'updated_at' => now(),
-            'finished_at' => $finished ? ($existing->finished_at ?? now()) : null,
-        ];
-
-        if ($existing === null) {
-            $depth = $thread->opening->type === MessageType::Task ? $this->referencedDepth($bus, $thread->opening->refs) : null;
-            $this->db()->table('items')->insert([
-                ...$row,
-                'bus' => $bus,
-                'id' => $id,
-                'depth' => BusChecks::chainDepth($depth),
-                'created_at' => $opening->created_at,
-            ]);
-        } else {
-            $this->db()->table('items')->where('bus', $bus)->where('id', $id)->update($row);
-        }
+        return [$thread, $opening, $last];
     }
 
-    private function threadEvents(string $bus, string $id): Builder
+    /**
+     * The events of a thread that can count, in its order.
+     */
+    public function threadEvents(string $bus, string $id): Builder
     {
         return $this->db()->table('events')->where('bus', $bus)->where('item_id', $id)
             ->where(fn ($query) => $query->whereNull('remote_state')->orWhere('remote_state', '!=', self::REFUSED))
             ->orderByRaw(self::ORDER);
+    }
+
+    /**
+     * The review places of a PR on version 2, as an item keeps them; empty for everything else.
+     *
+     * @return array{reviewers: ?int, places: ?string}
+     */
+    private static function places(Thread $thread): array
+    {
+        $wanted = $thread->reviewersWanted();
+
+        return ['reviewers' => $wanted, 'places' => $wanted !== null ? (string) json_encode(array_map(strval(...), $thread->reviewers)) : null];
+    }
+
+    /**
+     * @param  Collection<array-key, mixed>  $texts
+     * @return list<string>
+     */
+    private static function texts(Collection $texts): array
+    {
+        return array_values($texts->map(fn ($text): string => (string) $text)->all());
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function stringsOf(mixed $json): array
+    {
+        return is_string($json) ? array_values(array_map(strval(...), (array) json_decode($json, true))) : [];
     }
 
     private function remoteHandle(string $bus): ?string
@@ -723,7 +853,7 @@ final class BusStore
 
     private function append(string $bus, Message $message, ?Thread $thread, int $depth): Posted
     {
-        $text = $this->format->render($message);
+        $text = $this->render($message);
         $writer = (string) $message->writer();
         $now = now();
         $remote = $this->buses->remoteOf($bus) !== null;
@@ -754,6 +884,7 @@ final class BusStore
                     'tldr' => (string) $message->tldr,
                     'depth' => $depth,
                     'last_event' => $event,
+                    ...self::places(Thread::open($message)),
                     'created_at' => $now,
                     'updated_at' => $now,
                     'finished_at' => null,
@@ -764,13 +895,14 @@ final class BusStore
                     'state' => $next->state->value,
                     'holder' => $next->holder !== null ? (string) $next->holder : null,
                     'last_event' => $event,
+                    ...self::places($next),
                     'updated_at' => $now,
                     'finished_at' => $next->isFinished() ? $now : null,
                 ]);
             }
         }
 
-        $posted = new Posted($bus, $event, $message->id?->value, $message->type->value, $writer, $message->addressedTo !== null ? (string) $message->addressedTo : null, $text, $remote ? self::PENDING : null);
+        $posted = new Posted($bus, $event, $message->id?->value, $message->type->value, $writer, $message->addressedTo !== null ? (string) $message->addressedTo : null, $text, $remote ? self::PENDING : null, warnings: $this->reviewerWarnings($bus, $message));
         $this->logActivity($bus, $writer, 'post '.$message->type->value, true, $event);
 
         $this->db()->afterCommit(function () use ($posted) {
@@ -780,6 +912,32 @@ final class BusStore
         });
 
         return $posted;
+    }
+
+    /**
+     * A PR can ask for more reviewers than there are other agents: others may join later, so it is only a warning.
+     *
+     * @return list<string>
+     */
+    private function reviewerWarnings(string $bus, Message $message): array
+    {
+        if ($message->reviewers === null) {
+            return [];
+        }
+        $watched = $this->db()->table('agent_bus')->where('bus', $bus)->whereNotNull('joined_at')->pluck('agent');
+        $wrote = $this->db()->table('events')->where('bus', $bus)->distinct()->pluck('writer');
+        $others = $watched->merge($wrote)->unique()->sort()
+            ->filter(fn ($id): bool => ($agent = AgentId::tryParse((string) $id)) !== null && ! $agent->isPerson() && ! $agent->equals($message->signer))
+            ->values();
+        if ($message->reviewers <= $others->count()) {
+            return [];
+        }
+
+        return ["This PR asks for {$message->reviewers} ".($message->reviewers === 1 ? 'reviewer' : 'reviewers').', but '.match ($others->count()) {
+            0 => 'no other agent has been on this bus yet.',
+            1 => "only 1 other agent has been on this bus: {$others->first()}.",
+            default => "only {$others->count()} other agents have been on this bus: {$others->implode(', ')}.",
+        }];
     }
 
     private function newId(string $bus, MessageType $type, ?Closure $randomInt): MessageId
@@ -855,6 +1013,7 @@ final class BusStore
             'poster' => $item->poster,
             'addressed_to' => $item->addressed_to,
             'holder' => $item->holder,
+            ...($item->reviewers !== null ? ['reviewers' => (int) $item->reviewers, 'places' => self::stringsOf($item->places)] : []),
             'created_at' => Date::parse($item->created_at)->toIso8601String(),
             'updated_at' => Date::parse($item->updated_at)->toIso8601String(),
             'last_event' => (int) $item->last_event,
@@ -875,6 +1034,7 @@ final class BusStore
             'addressed_to' => $event->addressed_to,
             'text' => $event->text,
             'created_at' => Date::parse($event->created_at)->toIso8601String(),
+            ...($event->problems !== null ? ['problems' => self::stringsOf($event->problems)] : []),
             ...($event->remote_state !== null ? [
                 'remote' => $event->remote_state,
                 'remote_problems' => $event->remote_error !== null ? (array) json_decode((string) $event->remote_error, true) : [],

@@ -186,6 +186,23 @@ final class Database
                     ->where('type', 'CHECK IN REQUEST')->where('state', 'answered')->whereNull('finished_at')
                     ->update(['finished_at' => DB::raw('updated_at')]);
             },
+
+            // The version of the message standard each bus is on; what was there is on version 1 until MoveToVersion2
+            // moves it. A PR on version 2 has review places. `problems`: why a message from a remote does not count.
+            4 => function () use ($schema) {
+                $schema()->table('buses', function (Blueprint $table) {
+                    $table->unsignedInteger('standard')->default(1);
+                });
+
+                $schema()->table('items', function (Blueprint $table) {
+                    $table->unsignedInteger('reviewers')->nullable();
+                    $table->json('places')->nullable();
+                });
+
+                $schema()->table('events', function (Blueprint $table) {
+                    $table->text('problems')->nullable();
+                });
+            },
         ];
     }
 }

@@ -76,7 +76,7 @@ it('lets a client aibus does not know name itself with bus_session', function ()
     expect($desktop->tool('bus_inbox')['error'])->toContain('Tell aibus who you are first')
         ->and($desktop->tool('bus_session', ['agent' => 'claude@matthijs']))->toMatchArray(['agent' => 'claude@matthijs'])
         ->and($desktop->tool('bus_watch', ['bus' => 'local'])['joined'])->toBeTrue()
-        ->and(serverClient()->call('history', ['limit' => 1])['events'][0]['text'])->toBe('🤖 JOINED - claude@matthijs');
+        ->and(serverClient()->call('history', ['limit' => 1])['events'][0]['text'])->toBe("🤖 JOINED - claude@matthijs\n\nABMS V2");
 });
 
 it('posts LEFT when a session process is killed', function () {
@@ -86,7 +86,7 @@ it('posts LEFT when a session process is killed', function () {
     $codex->kill();
     usleep(500_000);
 
-    expect(serverClient()->call('history', ['limit' => 1])['events'][0]['text'])->toBe('🤖 LEFT - codex@matthijs');
+    expect(serverClient()->call('history', ['limit' => 1])['events'][0]['text'])->toBe("🤖 LEFT - codex@matthijs\n\nABMS V2");
 });
 
 it('serves two MCP sessions, aibus wait and the TUI at once, and a post wakes the wait', function () {

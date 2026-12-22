@@ -16,11 +16,14 @@ use Throwable;
 
 /**
  * One bus on the aibus relay over HTTPS with the person's token. The relay's `seq` is the order and the ref; the
- * cursor is the last seq read.
+ * cursor is the last seq read. Every request says which version of the message standard aibus reads.
  */
 final readonly class RelayRemote implements Remote
 {
     public const int PAGE = 500;
+
+    /** Tells the relay up to which version of the message standard this aibus reads. */
+    private const array STANDARD = ['Aibus-Standard' => '2'];
 
     public function __construct(
         private Browser $browser,
@@ -52,7 +55,7 @@ final readonly class RelayRemote implements Remote
             ->then(function (array $body) use ($after) {
                 $events = array_map($this->event(...), array_values(array_filter((array) ($body['data'] ?? []), is_array(...))));
 
-                return new RemotePage($events, (string) max($after, (int) ($body['next_after'] ?? $after)), count($events) >= self::PAGE);
+                return new RemotePage($events, (string) max($after, (int) ($body['next_after'] ?? $after)), count($events) >= self::PAGE, self::standard($body));
             });
     }
 
@@ -101,12 +104,20 @@ final readonly class RelayRemote implements Remote
     }
 
     /**
+     * @param  array<array-key, mixed>  $body
+     */
+    private static function standard(array $body): ?int
+    {
+        return is_int($body['standard'] ?? null) ? $body['standard'] : null;
+    }
+
+    /**
      * @param  array<string, mixed>|null  $body
      * @return PromiseInterface<array<string, mixed>>
      */
     private function request(string $method, string $path, ?array $body = null): PromiseInterface
     {
-        $headers = ['Authorization' => 'Bearer '.$this->token, 'Accept' => 'application/json'];
+        $headers = ['Authorization' => 'Bearer '.$this->token, 'Accept' => 'application/json', ...self::STANDARD];
         if ($body !== null) {
             $headers['Content-Type'] = 'application/json';
         }
@@ -133,7 +144,7 @@ final readonly class RelayRemote implements Remote
 
     /**
      * 422 and 409 refuse the message for good (the standard, a thread rule, an id or client ref taken); everything
-     * else keeps it queued.
+     * else keeps it queued. 426: the bus is on a version of the standard this aibus cannot read.
      */
     private static function error(int $status, mixed $body): RemoteError
     {
@@ -144,7 +155,8 @@ final readonly class RelayRemote implements Remote
 
         return match (true) {
             $status === 401 => new RemoteError('The relay does not accept the token (HTTP 401): it may have expired or been revoked. Make a new token and set it with aibus bus:remote <bus> --change=token.', 'unauthorized'),
-            $status === 422, $status === 409 => new RemoteError($message, $code, $problems, final: true),
+            $status === 422, $status === 409 => new RemoteError($message, $code, $problems, final: true, standard: self::standard($body)),
+            $status === 426 => new RemoteError("This aibus is too old for the bus. {$message}", $code, $problems),
             default => new RemoteError($message, $code, $problems),
         };
     }

@@ -10,6 +10,7 @@ use App\Aibus\Bus\Posted;
 use App\Aibus\Bus\Storage\Database;
 use TheVosCache\McpSuite\Abms\AgentId;
 
+// The store on a bus on version 1 of the message standard (what a home of 0.5.0 has); version 2 is in Version2Test.
 beforeEach(function () {
     useBusDatabase();
     $this->store = app(BusStore::class);
@@ -24,7 +25,7 @@ function postTask(BusStore $store, AgentId $writer, array $extra = []): Posted
 
 it('creates the database with mode 0600 and the local bus as default', function () {
     expect(substr(sprintf('%o', fileperms(Database::path())), -4))->toBe('0600')
-        ->and(app(BusRegistry::class)->all())->toBe([['name' => 'local', 'default' => true, 'remote' => null, 'kind' => 'local', 'where' => null]]);
+        ->and(app(BusRegistry::class)->all())->toBe([['name' => 'local', 'default' => true, 'remote' => null, 'kind' => 'local', 'where' => null, 'standard' => 1]]);
 
     Database::open();
     expect(app(BusRegistry::class)->all())->toHaveCount(1);

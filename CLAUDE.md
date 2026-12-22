@@ -185,7 +185,11 @@ app/Aibus/
 - The rules are in `thevoscache/mcp-suite-abms` (`packages/abms` in the workspace), shared with the relay server: how a
   message is written and read, `Thread` (states and who may post what) and `BusChecks`. aibus holds no copy (a test checks
   it); a rule changes in the package. The text of the standard stays here, in `docs/standard/`.
-- aibus is on version 1: it uses `V1\MessageFormat`, not the package's `MessageFormat`, which also reads version 2.
+- **Every bus is on a version** (`buses.standard`): local buses on version 2, a remote bus on what its remote says
+  (`RemotePage::$standard`, `RemoteError` `wrong_version`). `MoveToVersion2` moves a bus, never back; `BusStore` writes and reads
+  in the bus's version. On version 1 everything stays as in 0.5.0, its faults too: `V1\MessageFormat` and `replayV1()`.
+- On version 2 `items` holds the review places of a `PR` (`reviewers`, `places`) and `events.problems` why a message from a
+  remote does not count; both follow from the texts (`Thread::fromTexts()`, `rebuildItem()`).
 - Test messages, one per type: the package's `Testing\V1Messages`. A test fails when a type file in `docs/standard/v1/types/`
   has none.
 

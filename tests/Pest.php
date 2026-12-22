@@ -12,6 +12,7 @@ use PhpTui\Tui\Widget\WidgetRenderer\AggregateWidgetRenderer;
 use PhpTui\Tui\Widget\WidgetRenderer\NullWidgetRenderer;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
+use TheVosCache\McpSuite\Abms\Version;
 
 uses(TestCase::class)->in('Feature');
 
@@ -123,6 +124,17 @@ function startFakeRelay(string $token = 'fake-relay-token-1234'): array
     $GLOBALS['aibusServers'][] = $process;
 
     return ['url' => "http://127.0.0.1:{$port}", 'token' => $token, 'process' => $process];
+}
+
+/**
+ * Moves a bus on the relay of startFakeRelay() to version 2 of the message standard, as its admin would.
+ */
+function moveFakeRelay(string $bus): void
+{
+    $state = config('aibus.home').DIRECTORY_SEPARATOR.'fake-relay.state';
+    $relay = unserialize((string) file_get_contents($state));
+    $relay->standard[$bus] = Version::V2;
+    file_put_contents($state, serialize($relay));
 }
 
 /**

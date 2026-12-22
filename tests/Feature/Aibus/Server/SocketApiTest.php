@@ -104,6 +104,36 @@ it('answers every method through the socket', function () {
         ->and($user->call('server.stop'))->toMatchArray(['stopping' => true]);
 });
 
+it('gives the review places, the versions and message.merge through the socket, also when a relay moves a bus', function () {
+    $relay = startFakeRelay();
+    $events = 'http://'.parse_url($relay['url'], PHP_URL_HOST).':'.parse_url($relay['url'], PHP_URL_PORT).'/api/v1/buses/team/events';
+    $user = serverClient();
+    $claude = serverClient(['client' => 'mcp', 'name' => 'claude-code', 'ai' => 'claude']);
+    $codex = serverClient(['client' => 'mcp', 'name' => 'codex-mcp-client', 'ai' => 'codex']);
+    $user->call('bus.add', ['name' => 'team', 'remote' => 'relay', 'settings' => ['url' => $relay['url'], 'token' => $relay['token']]]);
+    $standards = fn () => array_column($user->call('bus.list')['buses'], 'standard', 'name');
+    expect($standards())->toBe(['local' => 2, 'team' => 1]);
+
+    $post = ['type' => 'PR', 'project' => 'x', 'tldr' => 'Add a health check', 'body' => 'Look.', 'refs' => ['https://example.com/1']];
+    $local = $claude->call('message.post', [...$post, 'reviewers' => 2]);
+    expect($local['warnings'][0])->toContain('asks for 2 reviewers')
+        ->and($user->call('message.get', ['id' => $local['id']]))->toMatchArray(['reviewers' => 2, 'places' => []]);
+
+    $pr = $claude->call('message.post', [...$post, 'bus' => 'team'])['id'];
+    moveFakeRelay('team');
+    // An aibus from before version 2 sends no Aibus-Standard: the relay does not give it what it cannot read.
+    $context = stream_context_create(['http' => ['header' => "Authorization: Bearer {$relay['token']}", 'ignore_errors' => true]]);
+    expect(json_decode((string) file_get_contents($events, false, $context), true)['code'])->toBe('update_needed');
+
+    $user->call('bus.sync', ['bus' => 'team']);
+    $claim = $codex->call('message.reply', ['bus' => 'team', 'id' => $pr, 'type' => 'CLAIM', 'tldr' => 'Mine']);
+    expect($claim['remote']['state'])->toBe('sent')
+        ->and($standards())->toBe(['local' => 2, 'team' => 2])
+        ->and($user->call('message.get', ['bus' => 'team', 'id' => $pr]))->toMatchArray(['reviewers' => 1, 'places' => ['codex@matthijs']])
+        ->and($user->call('message.merge', ['bus' => 'team', 'id' => $pr]))->toMatchArray(['type' => 'MERGED', 'writer' => 'user@matthijs'])
+        ->and($user->call('message.get', ['bus' => 'team', 'id' => $pr])['state'])->toBe('merged');
+});
+
 it('stops with service.stop for the user, and refuses it for an AI', function () {
     expect(fn () => serverClient(['client' => 'mcp', 'name' => 'claude-code', 'ai' => 'claude'])->call('service.stop'))
         ->toThrow(BusException::class, 'may not call service.stop');

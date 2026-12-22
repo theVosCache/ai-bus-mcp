@@ -416,8 +416,14 @@ final class BusState
             $this->remoteSync->sync($posted->bus);
         }
 
-        // A CHECK IN REQUEST for an AI that watches from a live session is answered for it.
-        if ($posted->type === 'CHECK IN REQUEST' && $posted->addressedTo !== null) {
+        // What breaks the standard asks nothing of anyone.
+        if ($posted->problems !== []) {
+            return;
+        }
+
+        // A CHECK IN REQUEST for an AI that watches from a live session is answered for it; not when its answer came along
+        // (the same AI on another laptop).
+        if ($posted->type === 'CHECK IN REQUEST' && $posted->addressedTo !== null && ! $this->store->isAnswered($posted->bus, (string) $posted->id)) {
             $addressee = AgentId::parse($posted->addressedTo);
             foreach ($this->sessions as $session) {
                 if ($session->agent->equals($addressee) && isset($session->watching[$posted->bus])) {
