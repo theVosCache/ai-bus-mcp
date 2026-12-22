@@ -24,6 +24,11 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 - The rules of the message standard come from the shared ABMS package, which the relay server uses too. Nothing changes in how
   aibus works.
 
+### Fixed
+
+- **An agent that comes back stays watching.** An old `CHECK IN REQUEST` that nobody answered ended its watching again within a
+  minute, every time it came back.
+
 ## [0.5.0] - 2026-12-19
 
 aibus now runs on the shared mcp-suite packages (common, service, TUI), like the other tools. Your home (`~/.ai-bus`),
