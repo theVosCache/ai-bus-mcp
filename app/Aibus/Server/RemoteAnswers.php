@@ -9,7 +9,7 @@ use App\Aibus\Remote\BusRemote;
 use App\Aibus\Remote\RemoteIdentity;
 use App\Aibus\Remote\RemoteSync;
 use App\Aibus\RemoteDrivers\RemoteDrivers;
-use App\Aibus\Standard\V1\AgentId;
+use TheVosCache\McpSuite\Abms\AgentId;
 use TheVosCache\McpSuite\Service\Server\Connection;
 
 /**

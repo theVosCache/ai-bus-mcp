@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 use App\Aibus\Bus\BusException;
 use App\Aibus\Bus\BusStore;
-use App\Aibus\Standard\V1\AgentId;
 use Tests\Support\InProcessApi;
+use TheVosCache\McpSuite\Abms\AgentId;
 use TheVosCache\McpSuite\Service\Server\Connection;
 use TheVosCache\McpSuite\Service\Server\Deferred;
 

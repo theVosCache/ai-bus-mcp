@@ -8,10 +8,10 @@ use App\Aibus\Bus\BusException;
 use App\Aibus\Bus\Storage\Database;
 use App\Aibus\Client\BusClient;
 use App\Aibus\Server\AibusService;
-use App\Aibus\Standard\V1\AgentId;
 use Illuminate\Console\Command;
 use Illuminate\Support\Sleep;
 use RuntimeException;
+use TheVosCache\McpSuite\Abms\AgentId;
 use TheVosCache\McpSuite\Common\Setup\Setting;
 use TheVosCache\McpSuite\Common\Setup\SetupDefinition;
 

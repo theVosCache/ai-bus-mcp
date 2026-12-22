@@ -11,11 +11,11 @@ use App\Aibus\Remote\RemoteIdentity;
 use App\Aibus\Remote\RemotePage;
 use App\Aibus\RemoteDrivers\DriverSetting;
 use App\Aibus\RemoteDrivers\RemoteDriver;
-use App\Aibus\Standard\V1\BusChecks;
-use App\Aibus\Standard\V1\BusKind;
-use App\Aibus\Standard\V1\MessageFormat;
-use App\Aibus\Standard\V1\Thread;
 use React\Promise\PromiseInterface;
+use TheVosCache\McpSuite\Abms\BusChecks;
+use TheVosCache\McpSuite\Abms\BusKind;
+use TheVosCache\McpSuite\Abms\Thread;
+use TheVosCache\McpSuite\Abms\V1\MessageFormat;
 
 use function React\Promise\reject;
 use function React\Promise\resolve;

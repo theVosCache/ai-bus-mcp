@@ -2,9 +2,10 @@
 
 use App\Aibus\Mcp\BusServer;
 use App\Aibus\Skill\SkillText;
-use App\Aibus\Standard\V1\MessageType;
 use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Transport\FakeTransporter;
+use TheVosCache\McpSuite\Abms\MessageType;
+use TheVosCache\McpSuite\Abms\V1\TypeRules;
 
 it('names every MCP tool and every message type of the standard', function () {
     $this->artisan('skill:show')->assertExitCode(0);
@@ -17,7 +18,7 @@ it('names every MCP tool and every message type of the standard', function () {
     }
 
     foreach (MessageType::cases() as $type) {
-        if ($type->isConcept()) {
+        if (TypeRules::isConcept($type)) {
             continue;
         }
         expect($skill)->toContain("`{$type->value}`");

@@ -5,17 +5,6 @@ declare(strict_types=1);
 namespace App\Aibus\Bus;
 
 use App\Aibus\Remote\RemoteEvent;
-use App\Aibus\Standard\V1\AgentId;
-use App\Aibus\Standard\V1\BusChecks;
-use App\Aibus\Standard\V1\HeaderShape;
-use App\Aibus\Standard\V1\ItemState;
-use App\Aibus\Standard\V1\Message;
-use App\Aibus\Standard\V1\MessageFormat;
-use App\Aibus\Standard\V1\MessageId;
-use App\Aibus\Standard\V1\MessageType;
-use App\Aibus\Standard\V1\Ref;
-use App\Aibus\Standard\V1\RefKind;
-use App\Aibus\Standard\V1\Thread;
 use Closure;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
@@ -24,11 +13,27 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use stdClass;
+use TheVosCache\McpSuite\Abms\AgentId;
+use TheVosCache\McpSuite\Abms\BusChecks;
+use TheVosCache\McpSuite\Abms\HeaderShape;
+use TheVosCache\McpSuite\Abms\ItemState;
+use TheVosCache\McpSuite\Abms\Message;
+use TheVosCache\McpSuite\Abms\MessageId;
+use TheVosCache\McpSuite\Abms\MessageType;
+use TheVosCache\McpSuite\Abms\Ref;
+use TheVosCache\McpSuite\Abms\RefKind;
+use TheVosCache\McpSuite\Abms\Thread;
+use TheVosCache\McpSuite\Abms\V1\MessageFormat;
+use TheVosCache\McpSuite\Abms\V1\TypeRules;
 
 /**
  * Everything on the buses: posting (checked against the standard and the thread), items and their threads, seen
  * marks and who watches which bus. Only the server uses it; the server is the only writer, so a claim is decided here
  * in one transaction.
+ *
+ * It writes and reads version 1 of the message standard only (the package's V1\MessageFormat). A text in version 2 is read as
+ * version 1 too: its signature is wrong then, so it is skipped; a JOINED or LEFT has none and is kept. Version 2 comes with
+ * a version per bus.
  */
 final class BusStore
 {
@@ -115,7 +120,7 @@ final class BusStore
 
             $message = new Message(
                 type: $type,
-                project: $type->hasThread() ? ($draft->project ?? ($type->headerShape() === HeaderShape::Project ? $thread?->opening->project : null)) : null,
+                project: $type->hasThread() ? ($draft->project ?? (TypeRules::headerShape($type) === HeaderShape::Project ? $thread?->opening->project : null)) : null,
                 tldr: $draft->tldr,
                 agent: $type->hasThread() ? null : $writer,
                 addressedTo: $addressedTo,

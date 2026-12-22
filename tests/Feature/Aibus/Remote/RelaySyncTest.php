@@ -5,13 +5,13 @@ declare(strict_types=1);
 use App\Aibus\Bus\BusException;
 use App\Aibus\Bus\BusRegistry;
 use App\Aibus\Bus\BusStore;
-use App\Aibus\Standard\V1\AgentId;
-use App\Aibus\Standard\V1\Message;
-use App\Aibus\Standard\V1\MessageFormat;
-use App\Aibus\Standard\V1\MessageId;
-use App\Aibus\Standard\V1\MessageType;
 use Tests\Support\FakeRelay;
 use Tests\Support\InProcessApi;
+use TheVosCache\McpSuite\Abms\AgentId;
+use TheVosCache\McpSuite\Abms\Message;
+use TheVosCache\McpSuite\Abms\MessageId;
+use TheVosCache\McpSuite\Abms\MessageType;
+use TheVosCache\McpSuite\Abms\V1\MessageFormat;
 use TheVosCache\McpSuite\Service\Server\Connection;
 use TheVosCache\McpSuite\Service\Server\Deferred;
 
@@ -87,6 +87,25 @@ it('adds nothing twice on a second pull, also not its own posts', function () {
     $history = ($this->call)($this->user, 'history', ['bus' => 'team'])['events'];
     expect(array_column($history, 'type'))->toBe(['TASK', 'FYI'])
         ->and(app(BusStore::class)->cursor('team'))->toBe('2');
+});
+
+it('reads no version 2 of the message standard yet: such a text changes nothing, and what comes after it arrives', function () {
+    $raw = function (string $text, ?string $id): void {
+        $seq = count($this->relay->events['team'] ?? []) + 1;
+        $this->relay->events['team'][] = ['seq' => $seq, 'bus' => 'team', 'id' => $id, 'text' => $text, 'created_at' => date(DATE_ATOM), 'client_ref' => "raw-{$seq}", 'person' => 'anna'];
+    };
+    $this->relay->pushFromElsewhere('team', relayText(MessageType::Task, 'claude@anna', 'TK-AAAAAA'), 'anna');
+    $raw("🤖 CLAIM - webshop-api - Mine\n\nSIGNED BY: Anna's Codex (codex@anna) - TK-AAAAAA - ABMS V2", 'TK-AAAAAA');
+    $raw("🤖 PR - webshop-api - Add it\nREVIEWERS: 2\nLook.\nREFS:\n- https://example.com/1\n\nSIGNED BY: Anna's Claude (claude@anna) - PR-AAAAAA - ABMS V2", 'PR-AAAAAA');
+    $raw("🤖 JOINED - codex@anna\n\nABMS V2", null);
+    $this->relay->pushFromElsewhere('team', relayText(MessageType::Task, 'claude@anna', 'TK-BBBBBB'), 'anna');
+
+    ($this->call)($this->user, 'bus.sync', ['bus' => 'team']);
+
+    $items = ($this->call)($this->user, 'message.list', ['bus' => 'team'])['items'];
+    expect(array_column($items, 'state', 'id'))->toBe(['TK-BBBBBB' => 'open', 'TK-AAAAAA' => 'open'])
+        ->and(array_column(($this->call)($this->user, 'history', ['bus' => 'team'])['events'], 'type'))->toBe(['TASK', 'JOINED', 'TASK'])
+        ->and(app(BusStore::class)->cursor('team'))->toBe('5');
 });
 
 it('lets the relay decide two claims: the first one there holds the task, the other is told it lost', function () {
