@@ -36,3 +36,11 @@ it('takes the message standard from the ABMS package, without reading or writing
 
     expect($copies)->toBe([]);
 });
+
+it('leaves the tests of the shared packages out of the PHAR', function () {
+    $root = dirname(__DIR__, 2);
+    $box = json_decode((string) file_get_contents($root.'/box.json'), true);
+    $tests = array_map(fn (string $path) => substr($path, strlen($root.'/vendor/')), glob($root.'/vendor/thevoscache/*/tests', GLOB_ONLYDIR));
+
+    expect($box['finder'][0]['exclude'] ?? [])->toEqualCanonicalizing($tests);
+});

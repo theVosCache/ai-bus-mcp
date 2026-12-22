@@ -69,7 +69,7 @@ app/Aibus/
 - `.github/workflows/tests.yml` runs `composer check` (Pint, Larastan level 8, Rector) and Pest on PHP 8.3, 8.4 and
   8.5 for every push to master and every PR. Rector leaves `RemoteSync` without `throw_if`.
 - `box.json` must list only directories that exist; `vendor` goes in through a `finder` with `exclude-dev-files`, so
-  the PHAR holds no Pest, PHPStan, Rector or Mockery. `docs/` is developer notes and is never part of the build.
+  the PHAR holds no Pest, PHPStan, Rector or Mockery; the tests of our own packages are excluded by name. `docs/` is developer notes and is never part of the build.
 - The PHAR's command list shows only aibus's own commands plus `mcp:inspector`/`mcp:start`: `config/commands.php`
   hides the `make:mcp-*` generators when `Phar::running()` (they still run by name; a checkout lists them). The
   database is used without Laravel Zero's database component, so no `db:*`/`migrate*`/`make:*` database commands

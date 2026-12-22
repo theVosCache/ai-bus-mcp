@@ -19,7 +19,13 @@
     "exclude-dev-files": true,
     "finder": [
         {
-            "in": "vendor"
+            "in": "vendor",
+            "exclude": [
+                "thevoscache/mcp-suite-abms/tests",
+                "thevoscache/mcp-suite-common/tests",
+                "thevoscache/mcp-suite-service/tests",
+                "thevoscache/mcp-suite-tui/tests"
+            ]
         }
     ]
 }
