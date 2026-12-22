@@ -68,6 +68,7 @@ it('takes a PR through REQUEST CHANGES, APPROVED and MERGED', function () {
     expect(fn () => ($this->call)($codex, 'message.reply', ['id' => $pr['id'], 'type' => 'REQUEST CHANGES', 'project' => 'webshop-api', 'tldr' => 'Needs a test', 'body' => 'Add one.']))
         ->toThrow(BusException::class, 'always addressed to one AI');
 
+    ($this->call)($codex, 'message.reply', ['id' => $pr['id'], 'type' => 'CLAIM', 'project' => 'webshop-api', 'tldr' => 'Reviewing this']);
     ($this->call)($codex, 'message.reply', ['id' => $pr['id'], 'type' => 'REQUEST CHANGES', 'project' => 'webshop-api', 'tldr' => 'Needs a test', 'body' => 'Add one.', 'to' => 'claude@matthijs']);
     ($this->call)($claude, 'message.reply', ['id' => $pr['id'], 'type' => 'UPDATE', 'project' => 'webshop-api', 'tldr' => 'Test added', 'to' => 'codex@matthijs']);
     ($this->call)($codex, 'message.reply', ['id' => $pr['id'], 'type' => 'APPROVED', 'project' => 'webshop-api', 'tldr' => 'Looks good']);
@@ -108,7 +109,7 @@ it('posts LEFT with the claims for every session when a connection closes', func
     $this->api->disconnect($codex);
 
     $last = ($this->call)($claude, 'history', ['limit' => 1])['events'][0];
-    expect($last['text'])->toBe("🤖 LEFT - codex@matthijs\nCLAIMS:\n- {$task['id']}")
+    expect($last['text'])->toBe("🤖 LEFT - codex@matthijs\nCLAIMS:\n- {$task['id']}\n\nABMS V2")
         ->and($this->api->state()->sessions)->toHaveCount(1);
 });
 

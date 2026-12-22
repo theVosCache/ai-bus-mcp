@@ -92,7 +92,7 @@ it('answers a CHECK IN REQUEST for a watching agent without waking it', function
 
     $item = ($this->call)($this->claude, 'message.get', ['id' => $request['id']]);
     expect($item['state'])->toBe('answered')
-        ->and(end($item['thread'])['text'])->toBe("🤖 CHECK IN\n\nSIGNED BY: Matthijs's Codex (codex@matthijs) - {$request['id']}")
+        ->and(end($item['thread'])['text'])->toBe("🤖 CHECK IN\n\nSIGNED BY: Matthijs's Codex (codex@matthijs) - {$request['id']} - ABMS V2")
         ->and($result())->toBeNull();
 });
 

@@ -7,11 +7,13 @@ namespace App\Aibus\Remote;
 use App\Aibus\Bus\BusException;
 use App\Aibus\Bus\BusRegistry;
 use App\Aibus\Bus\BusStore;
+use App\Aibus\Bus\MoveToVersion2;
 use App\Aibus\RemoteDrivers\RemoteDrivers;
 use Closure;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
-use TheVosCache\McpSuite\Abms\V1\MessageFormat;
+use stdClass;
+use TheVosCache\McpSuite\Abms\Version;
 use Throwable;
 
 use function React\Promise\all;
@@ -23,7 +25,7 @@ use function React\Promise\resolve;
  * knows what kind of remote it is). One sync of a bus: send what waits (the outbox), one message at a
  * time and in order, then read what is new after the cursor. Only one sync per bus runs at a time; asking while one
  * runs queues one more after it. The remote's order decides: a message it refuses is marked refused and its item
- * rebuilt. A remote that cannot be reached leaves the messages waiting for the next sync.
+ * rebuilt. When the bus moved to version 2 of the message standard there, it moves here too. A remote that cannot be reached leaves the messages waiting for the next sync.
  */
 final class RemoteSync
 {
@@ -52,10 +54,11 @@ final class RemoteSync
         private readonly BusRegistry $buses,
         private readonly BusStore $store,
         private readonly RemoteDrivers $drivers,
+        private readonly MoveToVersion2 $mover,
     ) {}
 
     /**
-     * Hears `remote.synced`, `remote.failed` and `remote.refused` (never with message text).
+     * Hears `remote.synced`, `remote.failed`, `remote.version`, `remote.removed` and `remote.refused` (never with message text).
      *
      * @param  Closure(string, array<string, mixed>): void  $listener
      */
@@ -222,7 +225,7 @@ final class RemoteSync
             return resolve(null);
         }
 
-        $message = (new MessageFormat)->parse((string) $event->text)->message;
+        $message = $this->store->read($bus, (string) $event->text)->message;
         $parentRef = $message !== null && ! $message->isOpening() ? $this->store->openingRef($bus, $event->item_id) : null;
 
         return $remote->push((string) $event->text, (string) $event->client_ref, $parentRef)->then(
@@ -235,21 +238,62 @@ final class RemoteSync
                 if (! $error instanceof RemoteError || ! $error->final) {
                     throw $error;
                 }
+                if ($error->errorCode === 'wrong_version' && $this->follow($bus, $error->standard)) {
+                    return $this->pushAll($bus, $remote);
+                }
                 $problems = $error->problems !== [] ? $error->problems : [$error->getMessage()];
                 $this->store->markRefused((int) $event->id, $problems);
-                $this->emit('remote.refused', [
-                    'bus' => $bus,
-                    'event' => (int) $event->id,
-                    'id' => $event->item_id,
-                    'type' => $event->type,
-                    'writer' => $event->writer,
-                    'code' => $error->errorCode,
-                    'problems' => $problems,
-                ]);
+                $this->refused($bus, $event, $error->errorCode, $problems);
 
                 return $this->pushAll($bus, $remote);
             },
         );
+    }
+
+    /**
+     * Moves the bus to the version of the message standard its remote has it on.
+     *
+     * @param  ?int  $standard  what the remote says; null when it does not
+     * @return bool whether the bus moved
+     *
+     * @throws RemoteError when aibus cannot follow
+     */
+    private function follow(string $bus, ?int $standard): bool
+    {
+        $current = $this->buses->standard($bus);
+        if ($standard === null || $standard === $current->value) {
+            return false;
+        }
+        if (Version::tryFrom($standard) === null) {
+            throw new RemoteError("This bus is on version {$standard} of the message standard, which this aibus does not know. Update aibus; nothing is lost.", 'update_needed');
+        }
+        if ($standard < $current->value) {
+            throw new RemoteError("The remote says this bus is on version {$standard} of the message standard, but it was on version {$current->value} already, and a bus does not go back. Is it still the same bus there?", 'wrong_version');
+        }
+
+        $refused = $this->mover->move($bus);
+        $this->emit('remote.version', ['bus' => $bus, 'standard' => $standard]);
+        foreach ($refused as $event) {
+            $this->refused($bus, $event, 'not_standard', array_values((array) json_decode((string) $event->remote_error, true)));
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  list<string>  $problems
+     */
+    private function refused(string $bus, stdClass $event, string $code, array $problems): void
+    {
+        $this->emit('remote.refused', [
+            'bus' => $bus,
+            'event' => (int) $event->id,
+            'id' => $event->item_id,
+            'type' => $event->type,
+            'writer' => $event->writer,
+            'code' => $code,
+            'problems' => $problems,
+        ]);
     }
 
     /**
@@ -258,6 +302,7 @@ final class RemoteSync
     private function pullAll(string $bus, Remote $remote): PromiseInterface
     {
         return $remote->pull($this->store->cursor($bus))->then(function (RemotePage $page) use ($bus, $remote) {
+            $this->follow($bus, $page->standard);
             if ($page->events === [] && $page->cursor === ($this->store->cursor($bus) ?? '')) {
                 $this->store->touchCursor($bus);
 

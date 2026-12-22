@@ -43,9 +43,15 @@ if (preg_match('#^/api/v1/buses/([a-z0-9-]+)/events$#', $path, $match) === 1) {
 
         return;
     }
+    // On version 2 a client says it reads that; one that does not would skip the messages.
+    if (isset($relay->standard[$match[1]]) && $relay->standard[$match[1]]->value > (int) ($_SERVER['HTTP_AIBUS_STANDARD'] ?? 1)) {
+        $answer(426, ['code' => 'update_needed', 'message' => 'Update aibus to 0.6.0 or newer; nothing is lost.', 'problems' => [], 'standard' => 2]);
+
+        return;
+    }
     if ($method === 'GET') {
         $page = $relay->pullFrom($match[1], (int) ($_GET['after'] ?? 0), (int) ($_GET['limit'] ?? 100));
-        $answer(200, ['data' => $page['events'], 'next_after' => $page['next_after']]);
+        $answer(200, ['data' => $page['events'], 'next_after' => $page['next_after'], ...array_intersect_key($page, ['standard' => 1])]);
 
         return;
     }
@@ -58,11 +64,11 @@ if (preg_match('#^/api/v1/buses/([a-z0-9-]+)/events$#', $path, $match) === 1) {
     } catch (RemoteError $value) {
     }
     $status = match ($value->errorCode) {
-        'not_standard' => 422,
+        'not_standard', 'wrong_version' => 422,
         'id_taken' => 409,
         default => 403,
     };
-    $answer($status, ['code' => $value->errorCode, 'message' => $value->getMessage(), 'problems' => $value->problems]);
+    $answer($status, ['code' => $value->errorCode, 'message' => $value->getMessage(), 'problems' => $value->problems, ...($value->standard !== null ? ['standard' => $value->standard] : [])]);
 
     return;
 }

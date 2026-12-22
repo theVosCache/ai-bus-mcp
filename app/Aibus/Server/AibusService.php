@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Aibus\Server;
 
+use App\Aibus\Bus\MoveToVersion2;
 use App\Aibus\Bus\Storage\Database;
 use App\Aibus\Server\Methods\BusMethods;
 use App\Aibus\Server\Methods\MessageMethods;
@@ -115,12 +116,13 @@ final class AibusService extends ServiceDefinition
     }
 
     /**
-     * The database brought up to date, the standard copied to the home, the daily cleanup, the watching rules every
+     * The database brought up to date, the local buses on version 2 of the message standard, the standard copied to the home, the daily cleanup, the watching rules every
      * minute and the remote buses synced every `remote_interval` seconds.
      */
     public function boot(Service $service): void
     {
         Database::open();
+        resolve(MoveToVersion2::class)->localBuses();
         StandardCopy::sync();
         $this->state->attach($service);
 

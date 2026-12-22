@@ -6,6 +6,10 @@ namespace App\Aibus\Bus;
 
 final readonly class Posted
 {
+    /**
+     * @param  list<string>  $problems  why a message from a remote does not count; empty when it does
+     * @param  list<string>  $warnings  what its writer should know, although it is posted
+     */
     public function __construct(
         public string $bus,
         public int $event,
@@ -15,6 +19,8 @@ final readonly class Posted
         public ?string $addressedTo,
         public string $text,
         public ?string $remoteState = null,
+        public array $problems = [],
+        public array $warnings = [],
     ) {}
 
     /**
@@ -30,6 +36,7 @@ final readonly class Posted
             'writer' => $this->writer,
             'addressed_to' => $this->addressedTo,
             'text' => $this->text,
+            ...($this->problems !== [] ? ['problems' => $this->problems] : []),
         ];
     }
 }

@@ -28,7 +28,7 @@ it('creates the home folder, asks the settings, saves them and starts the server
         ->expectsQuestion('Remove closed items after this many days', '14')
         ->expectsQuestion('Sync buses on a remote every this many seconds', '20')
         ->expectsOutputToContain("Home folder: {$this->home}")
-        ->expectsOutputToContain('the database is ready (schema step 3 of 3)')
+        ->expectsOutputToContain('the database is ready (schema step 4 of 4)')
         ->expectsOutputToContain('aibus is set up.')
         ->expectsOutputToContain('aibus skill:install')
         ->assertExitCode(0);
@@ -36,7 +36,7 @@ it('creates the home folder, asks the settings, saves them and starts the server
     expect(file_get_contents($this->env))->toBe("# my notes\nAIBUS_RATE_PER_HOUR=10\nAIBUS_PERSON=matthijs\nOTHER=kept\nAIBUS_RETENTION_DAYS=14\nAIBUS_REMOTE_INTERVAL=20\nAIBUS_SETUP_EXECUTED=true\n")
         ->and(substr(sprintf('%o', fileperms($this->env)), -4))->toBe('0600')
         ->and(substr(sprintf('%o', fileperms($this->home)), -4))->toBe('0700')
-        ->and(serverClient()->call('status')['schema'])->toBe(3);
+        ->and(serverClient()->call('status')['schema'])->toBe(4);
 });
 
 it('takes the settings as options and restarts a running server', function () {

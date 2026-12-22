@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Aibus\Server\Methods;
 
 use App\Aibus\Bus\BusException;
+use App\Aibus\Bus\MoveToVersion2;
 use App\Aibus\Remote\BusRemote;
 use App\Aibus\Remote\RemoteIdentity;
 use App\Aibus\Server\BusState;
@@ -17,7 +18,7 @@ use TheVosCache\McpSuite\Service\Server\Deferred;
  */
 final class RemoteMethods extends Methods
 {
-    public function __construct(BusState $state, private readonly RemoteAnswers $remotes)
+    public function __construct(BusState $state, private readonly RemoteAnswers $remotes, private readonly MoveToVersion2 $mover)
     {
         parent::__construct($state);
     }
@@ -121,7 +122,11 @@ final class RemoteMethods extends Methods
         $this->state->requireUser($call->connection, 'Buses are managed by the user (aibus bus:* or the TUI), not by an agent.');
         $remote = $this->remoteOf($this->state->busOf($call->params));
 
-        return $this->state->manageBuses($call->connection, fn () => $this->state->buses->setRemote($remote->bus, null));
+        return $this->state->manageBuses($call->connection, function () use ($remote): void {
+            $this->state->buses->setRemote($remote->bus, null);
+            // Nobody else reads a local bus: it is always on the newest version of the message standard.
+            $this->mover->localBuses();
+        });
     }
 
     /**

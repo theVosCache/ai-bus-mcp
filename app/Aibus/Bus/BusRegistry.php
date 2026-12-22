@@ -10,6 +10,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use stdClass;
 use TheVosCache\McpSuite\Abms\BusKind;
+use TheVosCache\McpSuite\Abms\Version;
 
 /**
  * The configured buses (the `buses` table). `local` exists from the start and is the default until another is set.
@@ -23,7 +24,7 @@ final readonly class BusRegistry
     /**
      * The buses; a remote bus with its driver and where it lives (never a secret).
      *
-     * @return list<array{name: string, default: bool, remote: ?string, kind: string, where: ?string}>
+     * @return list<array{name: string, default: bool, remote: ?string, kind: string, where: ?string, standard: int}>
      */
     public function all(): array
     {
@@ -34,6 +35,7 @@ final readonly class BusRegistry
                 'remote' => $row->remote === null ? null : (string) $row->remote,
                 'kind' => $row->remote === null ? 'local' : 'remote',
                 'where' => $row->remote === null ? null : $this->where($row),
+                'standard' => (int) $row->standard,
             ])->all());
     }
 
@@ -60,12 +62,16 @@ final readonly class BusRegistry
     }
 
     /**
-     * Puts a bus on a remote, or (null) makes it local again. Messages waiting to be sent stay on this laptop only.
+     * Puts a bus on a remote, or (null) makes it local again. Messages waiting to be sent stay on this laptop only. A bus
+     * new on a remote starts on version 1 of the message standard, until its remote says otherwise.
      */
     public function setRemote(string $name, ?BusRemote $remote): void
     {
         $this->resolve($name);
         $this->db()->transaction(function () use ($name, $remote) {
+            if ($remote instanceof BusRemote && $this->kind($name) === BusKind::Local) {
+                $this->setStandard($name, Version::V1);
+            }
             $this->db()->table('buses')->where('name', $name)->update([
                 'remote' => $remote?->driver,
                 'remote_settings' => $remote !== null ? json_encode($remote->settings) : null,
@@ -121,6 +127,19 @@ final readonly class BusRegistry
     }
 
     /**
+     * The version of the message standard the bus is on: what aibus writes there, and whose rules hold.
+     */
+    public function standard(string $name): Version
+    {
+        return Version::tryFrom((int) $this->db()->table('buses')->where('name', $name)->value('standard')) ?? Version::V1;
+    }
+
+    public function setStandard(string $name, Version $standard): void
+    {
+        $this->db()->table('buses')->where('name', $name)->update(['standard' => $standard->value]);
+    }
+
+    /**
      * @param  ?BusRemote  $remote  the bus's remote (checked by the caller); a local bus without one
      */
     public function add(string $name, ?BusRemote $remote = null): void
@@ -134,6 +153,7 @@ final readonly class BusRegistry
             'settings' => null,
             'remote_settings' => $remote !== null ? json_encode($remote->settings) : null,
             'remote_handle' => $remote?->handle,
+            'standard' => ($remote instanceof BusRemote ? Version::V1 : Version::V2)->value,
             'created_at' => now(),
         ]);
     }

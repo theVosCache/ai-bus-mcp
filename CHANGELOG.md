@@ -6,6 +6,14 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 
 ## [Unreleased]
 
+### Added
+
+- **Version 2 of the message standard (ABMS v2).** Local buses move to it when the service starts; a relay bus follows its
+  relay. On version 1 everything stays as it was. Going back to an older aibus is not possible after that.
+- **Review places:** a `PR` says how many reviewers it asks for, and a reviewer claims a place first. The inbox and the doorbell
+  offer a `PR` only while a place is free.
+- **A message from a remote that breaks the standard** is kept with the reason, on version 2, and changes nothing.
+
 ### Changed
 
 - The rules of the message standard come from the shared ABMS package, which the relay server uses too. Nothing changes in how

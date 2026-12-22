@@ -416,6 +416,11 @@ final class BusState
             $this->remoteSync->sync($posted->bus);
         }
 
+        // What breaks the standard asks nothing of anyone.
+        if ($posted->problems !== []) {
+            return;
+        }
+
         // A CHECK IN REQUEST for an AI that watches from a live session is answered for it.
         if ($posted->type === 'CHECK IN REQUEST' && $posted->addressedTo !== null) {
             $addressee = AgentId::parse($posted->addressedTo);
