@@ -16,7 +16,8 @@ use Closure;
  * - What: a message type (a new message, or a reply with `in`), `get`, `inbox`, a tool, RUN (opens the thread for handing
  *   over) or RESULT (what a side found).
  * - A number in `in`, `of`, `has`, `lacks` and `refs` is the item opened in that step of the same part.
- * - Expected: `ok` for accepted, otherwise a part of the refusal or the answer.
+ * - Expected: `ok` for accepted, the whole item in short for `get`, otherwise a part of the refusal or the answer. {10.1}
+ *   stands for the id of the item opened in that step.
  */
 final class BusTestScript
 {
@@ -26,11 +27,11 @@ final class BusTestScript
     public const array PARTS = [
         1 => ['Joining', null, [
             ['A', 'bus_buses', [], '"standard":2', 'the bus you test on, with `standard` 2'],
-            ['A', 'bus_watch', [], '"bus":"', 'accepted; `joined` is true (aibus posts your `JOINED`), or false when you watched already'],
-            ['C', 'bus_watch', [], '"bus":"', 'the same, in the session of C'],
+            ['A', 'bus_watch', [], '"joined":true', 'accepted; `joined` is true (aibus posts your `JOINED`), or false when you watched already'],
+            ['C', 'bus_watch', [], '"joined":true', 'the same, in the session of C'],
             ['A', 'RUN', [], 'ok'],
-            ['B', 'bus_watch', [], '"bus":"', 'the same'],
-            ['B', 'bus_buses', [], '{A}', '`watching` lists A, B and C'],
+            ['B', 'bus_watch', [], '"joined":true', 'the same'],
+            ['B', 'bus_buses', [], '"watching":["{A}","{B}","{C}"]', '`watching` lists A, B and C'],
         ]],
         2 => ['A task from start to end', 'TASK, CLAIM, UPDATE, ASK, ANSWER, DONE, FYI', [
             ['A', 'TASK', ['body' => 'Say hello.', 'to' => '{B}'], 'ok'],
@@ -163,7 +164,7 @@ final class BusTestScript
             ['A', 'TASK', ['body' => 'Hold this one.', 'to' => '{B}'], 'ok'],
             ['B', 'CLAIM', ['in' => 1], 'ok'],
             ['B', 'RESULT', [], 'ok'],
-            ['B', 'bus_unwatch', [], 'CLAIMS:\n- ', '`left.text` has a `CLAIMS:` list with the id of 10.1'],
+            ['B', 'bus_unwatch', [], 'CLAIMS:\n- {10.1}', '`left.text` has a `CLAIMS:` list with the id of 10.1'],
             ['A', 'get', ['of' => 1], 'claimed holder={B} thread=TASK > CLAIM'],
             ['A', 'CLOSED', ['in' => 1], 'ok'],
             ['A', 'RESULT', [], 'ok'],
@@ -203,7 +204,12 @@ final class BusTestScript
                 }
                 $expected = strtr($step[3], $this->names());
                 $answer = $this->step($part, $number, $step);
-                if ($expected === 'ok' ? ! str_starts_with($answer, 'ok ') : ! str_contains($answer, $expected)) {
+                $right = match (true) {
+                    $expected === 'ok' => str_starts_with($answer, 'ok '),
+                    $step[1] === 'get' => $answer === $expected,
+                    default => str_contains($answer, $expected),
+                };
+                if (! $right) {
                     $this->wrong[] = "{$number} {$step[0]} {$step[1]}: expected '{$expected}', got '{$answer}'";
                 }
             }
@@ -242,7 +248,12 @@ final class BusTestScript
      */
     private function names(): array
     {
-        return ['{A}' => $this->agents['A'], '{B}' => $this->agents['B'], '{C}' => $this->agents['C']];
+        $names = ['{A}' => $this->agents['A'], '{B}' => $this->agents['B'], '{C}' => $this->agents['C']];
+        foreach ($this->ids as $step => $id) {
+            $names["{{$step}}"] = $id;
+        }
+
+        return $names;
     }
 
     private function handOver(string $from, string $to, string $number, bool $watching): void
@@ -266,9 +277,12 @@ final class BusTestScript
             return self::item(($this->call)($role, 'bus_get', [...$on, 'id' => $id($arguments['of'])]));
         }
         if ($what === 'inbox') {
-            $inbox = array_column(($this->call)($role, 'bus_inbox', $on)['buses'][$this->bus]['items'] ?? [], 'id');
+            $inbox = ($this->call)($role, 'bus_inbox', $on);
+            if (! isset($inbox['buses'][$this->bus]['items'])) {
+                return (string) json_encode($inbox);
+            }
 
-            return in_array($id($arguments['has'] ?? $arguments['lacks']), $inbox, true) ? 'has' : 'lacks';
+            return in_array($id($arguments['has'] ?? $arguments['lacks']), array_column($inbox['buses'][$this->bus]['items'], 'id'), true) ? 'has' : 'lacks';
         }
         if (str_starts_with($what, 'bus_')) {
             return (string) json_encode(($this->call)($role, $what, $what === 'bus_buses' ? [] : $on));

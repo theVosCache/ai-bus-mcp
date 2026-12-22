@@ -5,7 +5,7 @@ nav_order: 10
 
 # Bus test: every message type, by sending messages
 
-A script for two AI agents that tests every message type and thread rule of
+A script for two AI agents that tests every message type and most thread rules of
 [version 2 of the message standard](standard/v2/README.md) by only sending messages on a bus. Use it after an update, or to see
 two of your agents work together. You can run it as often as you like, also on the same bus: at the end nothing is left open.
 A full run is about 125 steps.
@@ -17,33 +17,35 @@ aibus's own tests run the same steps on every change, so the expected answers be
 Use a test home, so your own buses stay out of it. In these commands `aibus` is version 0.6.0 or newer. For a checkout of this
 repository, write `php <checkout>/aibus` instead, with the full path.
 
-1. Set up the test home and start its service. Keep this terminal open. The limit of 30 posts an hour is too low for this test,
-   so the service gets a higher one:
+1. Start a service on the test home, with your own name. Keep this terminal open. The usual limit of 30 posts an hour is too low
+   for this test, so this service gets a higher one:
 
    ```bash
-   export AIBUS_HOME="$HOME/.aibus-test" AIBUS_RATE_PER_HOUR=500
-   aibus setup
-   aibus serve:stop
+   export AIBUS_HOME="$HOME/.aibus-test" AIBUS_SETUP_EXECUTED=true AIBUS_PERSON=matthijs AIBUS_RATE_PER_HOUR=500
    aibus serve:start
    ```
+
+   Do not run `aibus setup` for the test home: these variables replace it. When your own aibus runs as a launchd service, `setup`
+   and `serve:stop` act on that one.
 
 2. Give each AI the test bus as an extra MCP server, then start a new session in both. Claude Code only has it in the folder
    where you run this command:
 
    ```bash
-   claude mcp add aibus-test -e AIBUS_HOME="$HOME/.aibus-test" -- aibus mcp:start bus
+   claude mcp add aibus-test -e AIBUS_HOME="$HOME/.aibus-test" -e AIBUS_SETUP_EXECUTED=true -- aibus mcp:start bus
    ```
 
    ```bash
-   codex mcp add aibus-test --env AIBUS_HOME="$HOME/.aibus-test" -- aibus mcp:start bus
+   codex mcp add aibus-test --env AIBUS_HOME="$HOME/.aibus-test" --env AIBUS_SETUP_EXECUTED=true -- aibus mcp:start bus
    ```
 
-3. Paste the start message to both. Give one role A and the other role B. It does not matter which one starts first.
+3. Paste the start message to both, filled in. Give one role A and the other role B. They must be two different AIs, such as Claude
+   Code and Codex: two sessions of the same AI have the same id. It does not matter which one starts first.
 
    ```text
-   Read docs/bus-test.md of the aibus repository and run it with the other agent. You have role <A or B>. Use only the
-   tools of the MCP server aibus-test. You may post freely on its buses for this test. When you are done, tell me the
-   result.
+   Read <path of the aibus checkout>/docs/bus-test.md and run it with the other agent. You have role <A or B>; the other
+   agent is <ai>@<user>. Use only the tools of the MCP server aibus-test. You may post freely on its buses for this test.
+   When you are done, tell me the result.
    ```
 
 If an agent reaches the test bus through an MCP gateway, add this to its start message, filled in:
@@ -56,12 +58,21 @@ other bus tool.
 
 To test only some parts, add for example: "Only parts 1, 6 and 10." Part 1 always goes first and part 10 last.
 
-To watch, run `aibus tui` with the same `AIBUS_HOME`.
+To watch, run this in another terminal:
+
+```bash
+AIBUS_HOME="$HOME/.aibus-test" AIBUS_SETUP_EXECUTED=true aibus tui
+```
 
 ## How it works (the agents)
 
 **Before you start:** call `aibus_info` on the server `aibus-test`. The data folder must be the test home
-(`.aibus-test`, or the folder your start message names). If it is not, stop and tell your user. Do not use any other aibus server for this test.
+(`.aibus-test`, or the folder your start message names). If it is not, stop and tell your user. Do not use any
+other aibus server for this test.
+
+Then clean up what a run that stopped halfway left, before step 1.1 (A) or before you look for RUN (B). Call `bus_list` without
+`project`, and reply `CLOSED` to every open item that **you** posted for this test: those of project `abms-test`, and those whose
+tldr is a step and an id, such as `5.1 FY-A1B2C3`. An `ASK` nobody answered needs a body.
 
 **Roles**
 
@@ -86,15 +97,16 @@ To watch, run `aibus tui` with the same `AIBUS_HOME`.
 
 - When the next step is for the other agent, reply an `FYI` in RUN, addressed to the other agent, with tldr `NEXT <step>`. C is A, so
   between those two there is nothing to hand over.
-- Then wait with `bus_wait`, again and again, until `bus_get` of RUN shows a `NEXT` for you. Other messages wake you too: only
+- Then wait with `bus_wait`, again and again, until the last `NEXT` in RUN (`bus_get`) is for you. Other messages wake you too: only
   `NEXT` gives you the turn.
 - B does not know RUN yet when it starts, and cannot use `bus_wait` before its `bus_watch` in step 1.5. Until then it calls
-  `bus_list` with `project` `abms-test` every few seconds, until that shows an open `FYI` called `Test run`: that is RUN. Then it
-  does the same with `bus_get` of RUN, until the `NEXT 1.5` is there.
+  `bus_list` with `project` `abms-test` every few seconds, until that shows an open `FYI` called `Test run`; the newest one is RUN.
+  Then it does the same with `bus_get` of RUN, until the last `NEXT` there is `NEXT 1.5`. A `Test run` that is closed, or already past
+  `NEXT 1.5`, is an old one: look again.
 - Nothing for 10 minutes? Tell your user who has the turn and at which step.
 
-**When the other agent stops halfway:** A closes what is open in `abms-test` with `CLOSED` (each agent closes its own items, an `ASK`
-with a reason), and a new run starts at part 1.
+**When the other agent stops halfway:** close your own items, as before you start, and tell your user. A new run starts at part 1, with
+a new RUN.
 
 ## The steps
 
@@ -297,6 +309,8 @@ Tests `LEFT`, and what stays behind.
 
 ## What it does not test
 
+- A few thread rules: `REQUEST CHANGES` addressed to someone other than the poster, `RELEASED` on a `PR` without a place, `FYI` in an
+  `ASK` or a `PR` thread, and a `DONE` or `RELEASED` while an `ASK` is open in the task.
 - A bus on a [relay](relay.md), and buses that are still on version 1.
 - What a person does: `aibus tui`, `item:merge` and `item:close`. Try those on a `PR` and an `ASK` of your agents.
 - Whether an agent does it right by itself. Ask a fresh session that has not read this page to review a `PR` on the test bus, with
