@@ -13,6 +13,7 @@ use PhpTui\Tui\Style\Style;
 use PhpTui\Tui\Text\Line;
 use PhpTui\Tui\Text\Span;
 use PhpTui\Tui\Widget\Widget;
+use TheVosCache\McpSuite\Common\Time\LocalTime;
 use TheVosCache\McpSuite\Tui\ScrollablePreview;
 use TheVosCache\McpSuite\Tui\Theme;
 
@@ -84,7 +85,7 @@ final class ThreadView
         foreach ($item['thread'] as $index => $event) {
             $indent = $index === 0 ? '' : '    ';
             $colour = self::colourOf((string) $event['writer']);
-            $when = Date::parse($event['created_at'])->setTimezone(date_default_timezone_get())->format('Y-m-d H:i');
+            $when = LocalTime::format(Date::parse($event['created_at']), 'Y-m-d H:i');
 
             $lines[] = Line::fromSpans(
                 Span::fromString($indent),

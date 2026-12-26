@@ -84,3 +84,45 @@ it('resumes a session that named itself after a restart', function () {
         ->and($sessions[0])->toMatchArray(['agent' => 'claude@matthijs', 'watching' => ['local']])
         ->and($desktop->call('inbox')['agent'])->toBe('claude@matthijs');
 });
+
+it('puts the socket of the dev build in ~/.dev/aibus/, and every other one in the home', function () {
+    $env = ['AIBUS_HOME' => config('aibus.home').'/data', 'HOME' => config('aibus.home')];
+    $socketWith = function (string $environment) use ($env): string {
+        $status = new Process([PHP_BINARY, base_path('aibus'), 'serve:status', '--json'], base_path(), [...$env, 'APP_ENV' => $environment]);
+        $status->run();
+
+        return (string) json_decode($status->getOutput(), true)['socket'];
+    };
+
+    // A worktree has a hash in the name.
+    expect($socketWith('local'))->toMatch('#^'.preg_quote(config('aibus.home'), '#').'/\.dev/aibus/aibus(-[0-9a-f]{8})?\.sock$#')
+        ->and($socketWith('development'))->toBe($env['AIBUS_HOME'].'/aibus.sock')
+        ->and($socketWith('production'))->toBe($env['AIBUS_HOME'].'/aibus.sock');
+});
+
+it('refuses a dev build service on a home that another service has, and the other way round', function () {
+    $home = config('aibus.home');
+    $start = fn (string $environment) => new Process([PHP_BINARY, base_path('aibus'), 'serve:start'], base_path(), ['AIBUS_HOME' => $home, 'HOME' => $home, 'APP_ENV' => $environment], timeout: 15);
+
+    startServer();
+    $second = $start('local');
+    $second->run();
+    expect($second->getExitCode())->toBe(1)
+        ->and($second->getOutput().$second->getErrorOutput())->toContain('already runs')
+        ->and(glob($home.'/.dev/aibus/*.sock'))->toBe([])
+        ->and(serverClient()->call('status')['home'])->toBe($home);
+
+    stopServers();
+    $dev = $start('local');
+    $dev->start();
+    $GLOBALS['aibusServers'][] = $dev;
+    $dev->waitUntil(fn (string $type, string $output) => str_contains($output, 'listens on'));
+    $other = $start('testing');
+    $other->run();
+    expect($other->getExitCode())->toBe(1);
+
+    // Stopped, it gives the home back.
+    stopServers();
+    startServer();
+    expect(serverClient()->call('status')['home'])->toBe($home);
+});

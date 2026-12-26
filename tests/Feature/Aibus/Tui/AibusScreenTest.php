@@ -9,6 +9,7 @@ use App\Aibus\Remote\RemoteSync;
 use App\Aibus\Tui\AibusScreen;
 use App\Aibus\Tui\Backend;
 use App\Commands\ItemShowCommand;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use PhpTui\Term\Event\CharKeyEvent;
 use PhpTui\Term\Event\CodedKeyEvent;
@@ -22,10 +23,12 @@ use TheVosCache\McpSuite\Abms\Message;
 use TheVosCache\McpSuite\Abms\MessageId;
 use TheVosCache\McpSuite\Abms\MessageType;
 use TheVosCache\McpSuite\Abms\V1\MessageFormat;
+use TheVosCache\McpSuite\Common\Time\LocalTime;
 use TheVosCache\McpSuite\Tui\TickResult;
 
 beforeEach(function () {
     useBusDatabase();
+    LocalTime::use('UTC');
     config(['aibus.person' => 'matthijs']);
     $this->api = new InProcessApi;
     $this->ai = fn (string $ai) => $this->api->connect('mcp', $ai);
@@ -57,6 +60,14 @@ it('shows an item with its thread on Enter, and goes back on Esc', function () {
 
     ($this->press)(KeyCode::Esc);
     expect(($this->text)())->not->toContain('Add GET /health.');
+});
+
+it('shows the times of a thread in the zone of this computer', function () {
+    LocalTime::use('Asia/Tokyo');
+    DB::connection('aibus')->table('events')->update(['created_at' => '2026-12-25 20:00:00']);
+    ($this->press)(KeyCode::Enter);
+
+    expect(($this->text)())->toContain('2026-12-26 05:00');
 });
 
 it('follows a round live: redraws when the server reports a change', function () {
@@ -128,6 +139,56 @@ it('shows the history one day at a time', function () {
 
     ($this->press)(KeyCode::Right, KeyCode::Right);
     expect($this->screen->data->daysBack)->toBe(0);
+});
+
+it('shows an older day complete and the times in the zone of this computer', function () {
+    LocalTime::use('Asia/Tokyo');
+    $this->travelTo(Date::parse('2026-12-26 03:00:00', 'UTC'));
+    $row = ['bus' => 'local', 'type' => 'FYI', 'writer' => 'claude@matthijs'];
+    $events = DB::connection('aibus')->table('events');
+    $events->insert([...$row, 'text' => 'Early on the 25th', 'created_at' => '2026-12-24 15:30:00']);
+    foreach (range(1, 12) as $chunk) {
+        $events->insert(array_fill(0, 100, [...$row, 'text' => 'Busy', 'created_at' => '2026-12-26 01:00:00']));
+    }
+
+    ($this->press)(KeyCode::Tab, KeyCode::Tab, KeyCode::Tab, KeyCode::Left);
+
+    expect(array_column($this->screen->data->history, 'text'))->toBe(['Early on the 25th'])
+        ->and(($this->text)())->toContain('Friday 25 December')->toContain('12-25 00:30')->toContain('Last synced 12:00:00');
+});
+
+it('takes the day from the service when this terminal is in another zone', function () {
+    LocalTime::use('Asia/Tokyo');
+    $this->travelTo(Date::parse('2026-12-25 20:00:00', 'UTC'));
+    DB::connection('aibus')->table('events')->update(['created_at' => '2026-12-25 19:00:00']);
+    $backend = new class(new ApiBackend($this->api)) implements Backend
+    {
+        public function __construct(private readonly ApiBackend $service) {}
+
+        public function call(string $method, array $params = []): array
+        {
+            // The service runs in New York, the terminal in Tokyo, where it is the 26th.
+            LocalTime::use('America/New_York');
+            try {
+                return $this->service->call($method, $params);
+            } finally {
+                LocalTime::use('Asia/Tokyo');
+            }
+        }
+
+        public function restartServer(): void {}
+
+        public function events(): array
+        {
+            return [];
+        }
+    };
+    $screen = new AibusScreen($backend);
+    foreach (range(1, 3) as $tab) {
+        $screen->handle(CodedKeyEvent::new(KeyCode::Tab));
+    }
+
+    expect(renderWidget($screen->build()))->toContain('Friday 25 December')->toContain('12-25 14:00')->toContain('🤖 TASK - webshop-api');
 });
 
 it('shows two sessions of one AI on different buses, and what waits for an agent', function () {

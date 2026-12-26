@@ -25,6 +25,7 @@ use PhpTui\Tui\Text\Text;
 use PhpTui\Tui\Widget\Direction;
 use PhpTui\Tui\Widget\Widget;
 use RuntimeException;
+use TheVosCache\McpSuite\Common\Time\LocalTime;
 use TheVosCache\McpSuite\Tui\StatusMessage;
 use TheVosCache\McpSuite\Tui\TextInput;
 use TheVosCache\McpSuite\Tui\Theme;
@@ -238,7 +239,7 @@ final class BusView
      */
     public static function syncLine(array $sync): string
     {
-        $when = $sync['synced_at'] !== null ? Date::parse($sync['synced_at'])->setTimezone(date_default_timezone_get())->format('H:i:s') : 'not yet';
+        $when = $sync['synced_at'] !== null ? LocalTime::format(Date::parse($sync['synced_at']), 'H:i:s') : 'not yet';
         $line = "{$when} · {$sync['pending']} waiting";
 
         return $sync['error'] !== null ? "{$line} · {$sync['error']}" : $line;

@@ -6,8 +6,10 @@ namespace App\Commands;
 
 use App\Aibus\Client\BusClient;
 use App\Aibus\Server\AibusService;
+use Illuminate\Support\Facades\Date;
 use LaravelZero\Framework\Commands\Command;
 use RuntimeException;
+use TheVosCache\McpSuite\Common\Time\LocalTime;
 
 class ServeStatusCommand extends Command
 {
@@ -35,8 +37,8 @@ class ServeStatusCommand extends Command
             return self::SUCCESS;
         }
 
-        $this->line("The aibus server {$status['version']} runs (pid {$status['pid']}, since {$status['started_at']}), {$status['clients']} clients.");
-        $lastRun = isset($status['prune']['last_run']) ? date('Y-m-d H:i', (int) strtotime((string) $status['prune']['last_run'])) : 'not yet';
+        $this->line("The aibus server {$status['version']} runs (pid {$status['pid']}, since ".LocalTime::format(Date::parse($status['started_at']), 'Y-m-d H:i')."), {$status['clients']} clients.");
+        $lastRun = isset($status['prune']['last_run']) ? LocalTime::format(Date::parse($status['prune']['last_run']), 'Y-m-d H:i') : 'not yet';
         $this->line("Closed items older than {$status['prune']['days']} days are removed every day; last run {$lastRun}.");
         $this->table(['Bus', 'Default', 'Where', 'Watching'], array_map(fn ($bus) => [
             $bus['name'], $bus['default'] ? 'yes' : '', $bus['where'] ?? $bus['kind'], implode(', ', $bus['watching']),

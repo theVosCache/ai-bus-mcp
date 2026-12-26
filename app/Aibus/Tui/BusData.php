@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Aibus\Tui;
 
 use App\Aibus\Bus\BusException;
+use DateTimeZone;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Date;
 use RuntimeException;
+use TheVosCache\McpSuite\Common\Time\LocalTime;
 use TheVosCache\McpSuite\Tui\StatusMessage;
 use Throwable;
 
@@ -27,6 +29,9 @@ final class BusData
 
     /** The day the History tab shows: 0 is today, 1 yesterday, and so on. */
     public int $daysBack = 0;
+
+    /** The zone of the service: it decides what a day is, also when this terminal has another one. */
+    private ?DateTimeZone $zone = null;
 
     /** @var list<array<string, mixed>> */
     public array $buses = [];
@@ -77,6 +82,7 @@ final class BusData
         try {
             $status = $this->backend->call('status');
             $this->buses = array_values($status['buses']);
+            $this->zone = isset($status['timezone']) ? new DateTimeZone((string) $status['timezone']) : null;
             if ($this->bus !== null && ! in_array($this->bus, array_column($this->buses, 'name'), true)) {
                 $this->bus = null;
             }
@@ -113,7 +119,7 @@ final class BusData
             $this->items = $items;
             $this->closed = $closed;
             $this->agents = $this->agentRows($status, $held, $waiting, $names);
-            $this->history = $this->historyOfDay($this->backend->call('history', array_filter(['bus' => $this->bus, 'limit' => 1000]))['events']);
+            $this->history = $this->backend->call('history', array_filter(['bus' => $this->bus, 'day' => $this->day()->format('Y-m-d')]))['events'];
             $this->syncedAt = now();
         } catch (BusException|RuntimeException $exception) {
             $this->message->set($exception->getMessage(), true);
@@ -202,6 +208,22 @@ final class BusData
         $this->refresh();
     }
 
+    /**
+     * The day the History tab shows, in the zone of the service.
+     */
+    public function day(): Carbon
+    {
+        return $this->inZone(now())->subDays($this->daysBack);
+    }
+
+    /**
+     * A time in the zone of the service, as the History tab shows it.
+     */
+    public function inZone(Carbon $time): Carbon
+    {
+        return $time->copy()->setTimezone($this->zone ?? LocalTime::zone());
+    }
+
     public function changeDay(int $step): void
     {
         $this->daysBack = max(0, $this->daysBack + $step);
@@ -247,7 +269,7 @@ final class BusData
     public function syncLine(): string
     {
         return ($this->syncedAt !== null
-            ? 'Last synced '.$this->syncedAt->copy()->setTimezone(date_default_timezone_get())->format('H:i:s')
+            ? 'Last synced '.LocalTime::format($this->syncedAt)
             : 'Not synced yet').' · R: resync';
     }
 
@@ -312,18 +334,6 @@ final class BusData
         }
 
         return $rows;
-    }
-
-    /**
-     * @param  list<array<string, mixed>>  $events
-     * @return list<array<string, mixed>>
-     */
-    private function historyOfDay(array $events): array
-    {
-        $zone = date_default_timezone_get();
-        $day = now()->setTimezone($zone)->subDays($this->daysBack)->format('Y-m-d');
-
-        return array_values(array_filter($events, fn (array $event) => Date::parse($event['created_at'])->setTimezone($zone)->format('Y-m-d') === $day));
     }
 
     private function stateOrder(string $state): int

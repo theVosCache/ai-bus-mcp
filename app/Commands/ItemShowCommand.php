@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Commands;
 
 use App\Commands\Concerns\TalksToServer;
+use Illuminate\Support\Facades\Date;
 use LaravelZero\Framework\Commands\Command;
+use TheVosCache\McpSuite\Common\Time\LocalTime;
 
 class ItemShowCommand extends Command
 {
@@ -26,7 +28,7 @@ class ItemShowCommand extends Command
         $this->line("{$item['bus']}/{$item['id']}  {$item['type']}  {$item['state']}".($item['holder'] ? "  held by {$item['holder']}" : '').self::places($item));
         foreach ($item['thread'] as $event) {
             $this->newLine();
-            $this->line("<fg=gray>#{$event['event']} {$event['created_at']}</>".self::remoteNote($event));
+            $this->line("<fg=gray>#{$event['event']} ".LocalTime::iso(Date::parse($event['created_at'])).'</>'.self::remoteNote($event));
             $this->line($event['text']);
         }
 

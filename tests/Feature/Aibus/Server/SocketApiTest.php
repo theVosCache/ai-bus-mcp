@@ -104,6 +104,19 @@ it('answers every method through the socket', function () {
         ->and($user->call('server.stop'))->toMatchArray(['stopping' => true]);
 });
 
+it('says in status who the user is, as session.open and the messages do', function () {
+    stopServers();
+    startServer(['AIBUS_PERSON' => 'Anna']);
+    $user = serverClient(['client' => 'gui', 'name' => 'test']);
+    $claude = serverClient(['client' => 'mcp', 'name' => 'claude-code', 'ai' => 'claude']);
+
+    $posted = $user->call('message.post', ['type' => 'FYI', 'tldr' => 'Staging is down']);
+
+    expect($user->call('status')['person'])->toBe('anna')
+        ->and($claude->call('session.open', ['agent' => 'claude@anna'])['person'])->toBe('anna')
+        ->and($user->call('message.get', ['id' => $posted['id']])['poster'])->toBe('user@anna');
+});
+
 it('gives the review places, the versions and message.merge through the socket, also when a relay moves a bus', function () {
     $relay = startFakeRelay();
     $events = 'http://'.parse_url($relay['url'], PHP_URL_HOST).':'.parse_url($relay['url'], PHP_URL_PORT).'/api/v1/buses/team/events';
