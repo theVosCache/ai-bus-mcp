@@ -30,6 +30,7 @@ use TheVosCache\McpSuite\Abms\Thread;
 use TheVosCache\McpSuite\Abms\V1\MessageFormat as MessageFormatV1;
 use TheVosCache\McpSuite\Abms\V1\TypeRules as TypeRulesV1;
 use TheVosCache\McpSuite\Abms\Version;
+use TheVosCache\McpSuite\Common\Time\LocalTime;
 
 /**
  * Everything on the buses: posting (checked against the standard and the thread), items and their threads, seen
@@ -476,12 +477,43 @@ final class BusStore
      */
     public function history(?string $bus = null, int $limit = 100): array
     {
-        $query = $this->db()->table('events');
-        if ($bus !== null) {
-            $query->where('bus', $bus);
+        return $this->eventsOf($this->eventsOn($bus)->orderByDesc('id')->limit($limit));
+    }
+
+    /**
+     * Every event of one day (`YYYY-MM-DD` in the zone of this computer, as LocalTime finds it), newest first by its
+     * time: an event of a remote bus can come in after a later one.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function historyOfDay(string $day, ?string $bus = null, ?int $limit = null): array
+    {
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $day, $parts) !== 1 || ! checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
+            throw BusException::invalid("A day is written as YYYY-MM-DD, such as 2026-12-26; '{$day}' is not one.");
         }
 
-        return array_values($query->orderByDesc('id')->limit($limit)->get()->map(fn (stdClass $event) => $this->eventArray($event))->all());
+        $start = Date::parse($day, LocalTime::zone())->startOfDay();
+        // Stored times are UTC. The next day's start is not always 24 hours later (the clock changes).
+        $query = $this->eventsOn($bus)
+            ->where('created_at', '>=', $start->copy()->utc()->format('Y-m-d H:i:s'))
+            ->where('created_at', '<', $start->copy()->addDay()->startOfDay()->utc()->format('Y-m-d H:i:s'))->latest()->orderByDesc('id');
+
+        return $this->eventsOf($limit !== null ? $query->limit($limit) : $query);
+    }
+
+    private function eventsOn(?string $bus): Builder
+    {
+        $query = $this->db()->table('events');
+
+        return $bus !== null ? $query->where('bus', $bus) : $query;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function eventsOf(Builder $query): array
+    {
+        return array_values($query->get()->map(fn (stdClass $event) => $this->eventArray($event))->all());
     }
 
     public function logActivity(?string $bus, AgentId|string $agent, string $action, bool $ok, ?int $event = null): void
@@ -628,7 +660,7 @@ final class BusStore
                     'remote_state' => self::RECEIVED,
                     'remote_seq' => $event->order,
                     'remote_ref' => $event->ref,
-                    'created_at' => $event->createdAt !== null ? Date::parse($event->createdAt) : now(),
+                    'created_at' => $event->createdAt !== null ? Date::parse($event->createdAt)->utc() : now(),
                 ]);
                 if ($itemId !== null) {
                     $this->rebuildItem($bus, $itemId);

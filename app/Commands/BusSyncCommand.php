@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Commands;
 
 use App\Commands\Concerns\TalksToServer;
+use Illuminate\Support\Facades\Date;
 use LaravelZero\Framework\Commands\Command;
+use TheVosCache\McpSuite\Common\Time\LocalTime;
 
 class BusSyncCommand extends Command
 {
@@ -45,7 +47,7 @@ class BusSyncCommand extends Command
      */
     public static function describe(array $state): string
     {
-        $synced = $state['synced_at'] !== null ? 'synced '.date('Y-m-d H:i:s', (int) strtotime((string) $state['synced_at'])) : 'not synced yet';
+        $synced = $state['synced_at'] !== null ? 'synced '.LocalTime::format(Date::parse($state['synced_at']), 'Y-m-d H:i:s') : 'not synced yet';
         $line = "{$state['bus']} ({$state['remote']}: {$state['where']}): {$synced}, {$state['pending']} waiting to be sent";
 
         return $state['error'] !== null ? "{$line}. {$state['error']}" : "{$line}.";

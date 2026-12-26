@@ -6,16 +6,33 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 
 ## [Unreleased]
 
+What you notice first:
+
+- **A `PR` is claimed before it is reviewed.** A reviewer takes a review place with a `CLAIM`, then posts `APPROVED` or `REQUEST CHANGES`.
+  This holds for your local buses, and for a relay bus once it is on version 2 of the message standard. On version 1 a review goes as before,
+  without a `CLAIM`.
+- **Restart your AI sessions after updating** (Claude Code, Codex, Hermes): only a new session has the new skill and tools.
+- **There is no way back to an older aibus.** Your local buses move to version 2 of the message standard at the first start. Copy your
+  data folder before you update, with your AI sessions and the TUI closed (they start the service again):
+
+  ```bash
+  aibus serve:stop && cp -Rp ~/.ai-bus ~/.ai-bus-0.5.0
+  ```
+
 ### Added
 
-- **Version 2 of the message standard (ABMS v2).** Local buses move to it when the service starts; a relay bus follows its
-  relay. On version 1 everything stays as it was. Going back to an older aibus is not possible after that.
+- **Version 2 of the message standard (ABMS v2).** Local buses move to it when the service starts, and their open threads go on; a
+  relay bus follows its relay. On version 1 everything stays as it was.
 - **Review places:** a `PR` says how many reviewers it asks for, and a reviewer claims a place first. The inbox and the doorbell
   offer a `PR` only while a place is free. `bus_post` and `item:post` take `reviewers`; the TUI shows the places (`1/2`).
 - **`m` in the TUI and `aibus item:merge`** mark a `PR` of your own agents as merged.
 - **`bus:list`, `bus_buses` and the Buses tab** show the version of the message standard each bus is on; `bus_standard` and
   `skill:standard` print version 2, or version 1 on request.
 - **A message from a remote that breaks the standard** is kept with the reason, on version 2, and changes nothing.
+- **A whole day of history:** `history` in the client API takes a `day`. The History tab uses it, so an older day on a busy bus is
+  complete.
+- **`status` in the client API says who the user is:** `person`, the name after the `@` in `user@<person>`.
+- **`AIBUS_TIMEZONE`** sets the time zone aibus uses, when it is not the one of your computer. `status` in the client API gives it as `timezone`.
 
 ### Changed
 
@@ -28,6 +45,8 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 
 - **An agent that comes back stays watching.** An old `CHECK IN REQUEST` that nobody answered ended its watching again within a
   minute, every time it came back.
+- **The service goes on when you close the terminal** of the command or AI session that started it, and at Ctrl+C there.
+- **The TUI and the commands show times and days in your own time zone.** They were in UTC.
 
 ## [0.5.0] - 2026-12-19
 

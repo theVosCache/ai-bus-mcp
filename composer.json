@@ -22,7 +22,7 @@
         "react/socket": "^1.17",
         "thevoscache/mcp-suite-abms": "^0.2",
         "thevoscache/mcp-suite-common": "^0.2",
-        "thevoscache/mcp-suite-service": "^0.2",
+        "thevoscache/mcp-suite-service": "^0.4.1",
         "thevoscache/mcp-suite-tui": "^0.3"
     },
     "require-dev": {

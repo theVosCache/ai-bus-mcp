@@ -27,12 +27,12 @@ final class HistoryTab extends BusTab
     protected function body(): Widget
     {
         $rows = array_map(fn (array $event) => [
-            Date::parse($event['created_at'])->setTimezone(date_default_timezone_get())->format('m-d H:i'), $event['bus'], $event['type'], $event['writer'],
+            $this->data->inZone(Date::parse($event['created_at']))->format('m-d H:i'), $event['bus'], $event['type'], $event['writer'],
             (string) $event['id'],
             (($event['problems'] ?? []) !== [] ? 'does not count: '.implode(' ', $event['problems']).' · ' : '').(strtok($event['text'], "\n") ?: ''),
         ], $this->rows());
 
-        $day = now()->subDays($this->data->daysBack)->setTimezone(date_default_timezone_get())->format('l j F');
+        $day = $this->data->day()->format('l j F');
 
         return Theme::pane("History · {$day}", $this->table(['When', 'Bus', 'Type', 'Writer', 'Id', 'Line 1'], $rows, 'Nothing happened yet.', [12, 10, 17, 26, 10, 0]));
     }

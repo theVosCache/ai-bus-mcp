@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "104f2eb0c297d90289c1a9efcb99f16e",
+    "content-hash": "4c9ff4783c7756730e0ca7da0fef6709",
     "packages": [
         {
             "name": "brick/math",
@@ -8324,16 +8324,16 @@
         },
         {
             "name": "thevoscache/mcp-suite-service",
-            "version": "0.2.0",
+            "version": "0.4.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/theVosCache/mcp-suite-package-service.git",
-                "reference": "e0843faaa10d87db094e9a562be06103a7a99610"
+                "reference": "50626b0e83b12c42984ad3cef696ebfb798e65f8"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/theVosCache/mcp-suite-package-service/zipball/e0843faaa10d87db094e9a562be06103a7a99610",
-                "reference": "e0843faaa10d87db094e9a562be06103a7a99610",
+                "url": "https://api.github.com/repos/theVosCache/mcp-suite-package-service/zipball/50626b0e83b12c42984ad3cef696ebfb798e65f8",
+                "reference": "50626b0e83b12c42984ad3cef696ebfb798e65f8",
                 "shasum": ""
             },
             "require": {
@@ -8372,10 +8372,10 @@
             ],
             "description": "The base backend service of an mcp-suite tool: one process per user that owns the data, a Unix socket, and the API standard every client of the tool uses.",
             "support": {
-                "source": "https://github.com/theVosCache/mcp-suite-package-service/tree/0.2.0",
+                "source": "https://github.com/theVosCache/mcp-suite-package-service/tree/0.4.1",
                 "issues": "https://github.com/theVosCache/mcp-suite-package-service/issues"
             },
-            "time": "2026-12-19T08:42:40+00:00"
+            "time": "2026-12-24T14:11:53+00:00"
         },
         {
             "name": "thevoscache/mcp-suite-tui",

@@ -108,6 +108,15 @@ it('reads no version 2 of the message standard yet: such a text changes nothing,
         ->and(app(BusStore::class)->cursor('team'))->toBe('5');
 });
 
+it('stores the time of a remote message in UTC, whatever zone the remote gives it in', function () {
+    $this->relay->pushFromElsewhere('team', relayText(MessageType::Task, 'claude@anna', 'TK-DDDDDD'), 'anna');
+    $this->relay->events['team'][0]['created_at'] = '2026-12-26T00:30:00+02:00';
+
+    ($this->call)($this->user, 'bus.sync', ['bus' => 'team']);
+
+    expect(($this->call)($this->user, 'history', ['bus' => 'team'])['events'][0]['created_at'])->toBe('2026-12-25T22:30:00+00:00');
+});
+
 it('lets the relay decide two claims: the first one there holds the task, the other is told it lost', function () {
     $this->relay->pushFromElsewhere('team', relayText(MessageType::Task, 'claude@anna', 'TK-CCCCCC'), 'anna');
     ($this->call)($this->user, 'bus.sync', ['bus' => 'team']);

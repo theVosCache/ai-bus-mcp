@@ -26,7 +26,7 @@ final class MessageMethods extends Methods
             'message.reply' => fn (Call $call): array|Deferred => $this->post($call, 'message.reply', $call->params),
             'message.close' => fn (Call $call): array|Deferred => $this->post($call, 'message.reply', [...$call->params, 'type' => 'CLOSED', 'tldr' => $call->params['tldr'] ?? 'Closed']),
             'message.merge' => $this->merge(...),
-            'history' => fn (Call $call): array => ['events' => $this->state->store->history(isset($call->params['bus']) ? $this->state->buses->resolve((string) $call->params['bus']) : null, (int) ($call->params['limit'] ?? 100))],
+            'history' => $this->history(...),
             'prune' => $this->prune(...),
         ];
     }
@@ -110,6 +110,23 @@ final class MessageMethods extends Methods
                 'note' => 'Not sent yet'.(($error = $this->state->remoteSync->state($posted->bus)['error'] ?? null) !== null ? ": {$error}" : '.').' aibus sends it as soon as the remote can be reached.',
             ],
         };
+    }
+
+    /**
+     * The newest events (`limit`, 100 when left out), or with `day` every event of that day (`limit` only when given).
+     *
+     * @return array<string, mixed>
+     */
+    private function history(Call $call): array
+    {
+        $bus = isset($call->params['bus']) ? $this->state->buses->resolve((string) $call->params['bus']) : null;
+        $limit = isset($call->params['limit']) ? (int) $call->params['limit'] : null;
+        $day = $call->params['day'] ?? null;
+        if ($day === null) {
+            return ['events' => $this->state->store->history($bus, $limit ?? 100)];
+        }
+
+        return ['events' => $this->state->store->historyOfDay(is_string($day) ? $day : (string) json_encode($day), $bus, $limit)];
     }
 
     /**

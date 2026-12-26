@@ -44,7 +44,9 @@ return [
     |
     */
 
-    'env' => 'development',
+    // `local` (APP_ENV in a checkout's .env) is the dev build: its socket is in ~/.dev/aibus/. The built PHAR is always
+    // `production`.
+    'env' => env('APP_ENV', 'development'),
 
     /*
     |--------------------------------------------------------------------------

@@ -13,6 +13,7 @@ use PhpTui\Tui\Widget\WidgetRenderer\NullWidgetRenderer;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
 use TheVosCache\McpSuite\Abms\Version;
+use TheVosCache\McpSuite\Common\Time\LocalTime;
 
 uses(TestCase::class)->in('Feature');
 
@@ -151,6 +152,7 @@ function stopServers(): void
 
 afterEach(function () {
     stopServers();
+    LocalTime::reset();
 
     $home = test()->temporaryHome ?? null;
     if (is_string($home)) {

@@ -16,6 +16,7 @@ the change takes effect.
 | `AIBUS_RATE_PER_HOUR` | 30 | At most this many posts an hour per agent per bus |
 | `AIBUS_RETENTION_DAYS` | 30 | Closed items are removed after this many days |
 | `AIBUS_REMOTE_INTERVAL` | 15 | Seconds between syncs of the buses on a remote; a post is sent at once as well |
+| `AIBUS_TIMEZONE` | the zone of your computer | The zone of the times aibus shows, and of a day in the history (the TUI and `history` in the client API), such as `Europe/Amsterdam`. Setup does not ask it |
 | `AIBUS_HOME` | `~/.ai-bus` | Where the data lives |
 | `AIBUS_SETUP_EXECUTED` | — | Written by setup when it succeeded; until then only setup and help run |
 

@@ -50,7 +50,10 @@ app/Aibus/
 
 ## Commands
 - `php aibus` (or `./aibus`) runs the CLI from the checkout.
-- `./vendor/bin/pest` runs the suite. It must pass before you report anything as done.
+- Times are stored in UTC and shown with the common package's `LocalTime` (PHP itself runs in UTC, so never
+  `date_default_timezone_get()`). `history` with a `day` uses the zone of the service (`timezone` in `status`), and so
+  does the History tab.
+- `./vendor/bin/pest` runs the suite (not with `--parallel`: it changes the environment of the processes the tests start). It must pass before you report anything as done.
 - `./vendor/bin/pint` formats; `composer check` runs Pint, Larastan and Rector (dry run), as CI does.
 
 ## Build production
@@ -93,7 +96,9 @@ app/Aibus/
 
 ## Server and storage (phase 2, on the service package since 2026-12-19)
 - `aibus serve:start` (the service package's command, `App\Aibus\Server\AibusService`): the client API
-  (`docs/api/v2.md`) on `<home>/aibus.sock`, one JSON object per line. One server per home folder (`aibus.lock`). It
+  (`docs/api/v2.md`) on `<home>/aibus.sock`, one JSON object per line. A checkout with `APP_ENV=local` has its socket in
+  `~/.dev/aibus/` (`AibusService::socketFile()`); tests run as `testing`. One server per home folder (`aibus.lock`, which
+  the dev build holds besides the package's lock next to its socket). It
   is the only process that opens the database; every other command and the MCP processes are clients
   (`App\Aibus\Client\BusClient`, blocking, starts the server when it is not running and aibus is set up, reconnects
   and resumes its sessions after a restart).

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Aibus\Server;
 
+use App\Aibus\Aibus;
 use App\Aibus\Bus\MoveToVersion2;
 use App\Aibus\Bus\Storage\Database;
 use App\Aibus\Server\Methods\BusMethods;
@@ -14,10 +15,13 @@ use App\Aibus\Server\Methods\SessionMethods;
 use App\Aibus\Server\Methods\WatchMethods;
 use App\Aibus\Skill\StandardCopy;
 use Phar;
+use RuntimeException;
+use TheVosCache\McpSuite\Common\Time\LocalTime;
 use TheVosCache\McpSuite\Service\Server\Connection;
 use TheVosCache\McpSuite\Service\Server\Handler;
 use TheVosCache\McpSuite\Service\Server\Service;
 use TheVosCache\McpSuite\Service\Server\ServiceDefinition;
+use TheVosCache\McpSuite\Service\Server\SocketPath;
 
 /**
  * The aibus service (`aibus serve:start`) on the service package: the one owner of the bus data, for every client on
@@ -35,10 +39,22 @@ final class AibusService extends ServiceDefinition
     /** @var list<Handler>|null */
     private ?array $handlers = null;
 
+    /** @var resource|null the lock of the home, when the socket is not in it */
+    private $homeLock;
+
     public function __construct(private readonly BusState $state) {}
 
+    /**
+     * `<home>/aibus.sock`; in the dev build (a checkout with APP_ENV=local) in `~/.dev/aibus/`, with a name of its own
+     * for a worktree (the suite's rule, SocketPath). Not socketIn() for all: that would move the socket of an
+     * installed aibus to `<home>/run/`.
+     */
     public static function socketFile(): string
     {
+        if (Phar::running(false) === '' && app()->environment('local')) {
+            return SocketPath::current(Aibus::NAME, (string) config('aibus.home'), self::SOCKET);
+        }
+
         return rtrim((string) config('aibus.home'), DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.self::SOCKET;
     }
 
@@ -106,6 +122,8 @@ final class AibusService extends ServiceDefinition
     {
         return [
             'home' => (string) config('aibus.home'),
+            'person' => (string) config('aibus.person'),
+            'timezone' => LocalTime::zone()->getName(),
             'schema' => Database::step(),
             'buses' => $this->state->busList(),
             'sessions' => $this->state->sessionList(),
@@ -121,6 +139,7 @@ final class AibusService extends ServiceDefinition
      */
     public function boot(Service $service): void
     {
+        $this->lockHome($service);
         Database::open();
         resolve(MoveToVersion2::class)->localBuses();
         StandardCopy::sync();
@@ -137,6 +156,38 @@ final class AibusService extends ServiceDefinition
             $this->state->remoteSync->syncAll();
         });
         $this->state->remoteSync->syncAll();
+    }
+
+    public function stopping(Service $service): void
+    {
+        if (is_resource($this->homeLock)) {
+            fclose($this->homeLock);
+        }
+        $this->homeLock = null;
+    }
+
+    /**
+     * One service per home, also in the dev build: the package's lock is next to the socket, so there it does not see a
+     * service on the same home whose socket is in the home.
+     */
+    private function lockHome(Service $service): void
+    {
+        $home = rtrim((string) config('aibus.home'), DIRECTORY_SEPARATOR);
+        $path = $home.DIRECTORY_SEPARATOR.basename(self::SOCKET, '.sock').'.lock';
+        if ($path === $this->lockPath()) {
+            return;
+        }
+
+        if (! is_dir($home)) {
+            mkdir($home, 0700, true);
+        }
+        $lock = fopen($path, 'c');
+        if ($lock === false || ! flock($lock, LOCK_EX | LOCK_NB)) {
+            // The socket is there already: without a stop it stays, and keeps this process alive.
+            $service->stop();
+            throw new RuntimeException("The aibus service already runs for {$home}, on another socket. Stop it first: APP_ENV=development php aibus serve:stop");
+        }
+        $this->homeLock = $lock;
     }
 
     public function disconnected(Connection $connection, Service $service): void
