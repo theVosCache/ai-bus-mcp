@@ -8,6 +8,7 @@ use App\Aibus\Bus\BusException;
 use App\Aibus\Client\BusClient;
 use RuntimeException;
 use TheVosCache\McpSuite\Common\Update\AfterUpdate;
+use TheVosCache\McpSuite\Service\Client\ConnectionLost;
 use Throwable;
 
 /**
@@ -25,6 +26,8 @@ final class StopServiceAfterUpdate implements AfterUpdate
         // Loaded now: after the swap, only classes that are already loaded may be used.
         class_exists(BusException::class);
         class_exists(RuntimeException::class);
+        // The client needs it to connect again, when the server restarted during the download.
+        class_exists(ConnectionLost::class);
 
         try {
             $client = new BusClient(['client' => 'cli', 'name' => 'aibus self-update'], autostart: false);
@@ -50,7 +53,7 @@ final class StopServiceAfterUpdate implements AfterUpdate
 
     public function message(): string
     {
-        return ($this->stopped ? "Stopped the aibus server; the next command (or launchd) starts the new version.\n" : '')
-            ."Restart your AI sessions, so their aibus MCP processes run the new version too.\n";
+        // The common package adds that the AI sessions have to be restarted.
+        return $this->stopped ? "Stopped the aibus server; the next command (or launchd) starts the new version.\n" : '';
     }
 }

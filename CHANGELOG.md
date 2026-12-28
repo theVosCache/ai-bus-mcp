@@ -6,6 +6,20 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-28
+
+### Changed
+
+- **`aibus self-update` uses the `gh` CLI when you have it and are logged in.** GitHub then allows far more requests, so an update no longer fails
+  because the limit for requests without a login (60 an hour for your whole network) is used up. Without `gh`, without a login, or when `gh`
+  fails, it updates as before. When GitHub's limit is reached, the message says until when. The update to this version still goes the old way.
+
+### Fixed
+
+- **End and then quickly Page Down in a thread** no longer ends the TUI with an error.
+- **`aibus self-update`** says only once that you have to restart your AI sessions, and also stops the aibus server when that restarted during the
+  download.
+
 ## [0.6.0] - 2026-12-26
 
 What you notice first:
@@ -157,7 +171,8 @@ The first release.
 - **Documentation**: a README and a docs site at https://thevoscache.github.io/ai-bus-mcp/.
 - **Releases**: a tag on master builds the PHAR and publishes it as a GitHub release.
 
-[Unreleased]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.0...HEAD
+[Unreleased]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.1...HEAD
+[0.6.1]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.0...0.6.1
 [0.6.0]: https://github.com/theVosCache/ai-bus-mcp/compare/0.5.0...0.6.0
 [0.5.0]: https://github.com/theVosCache/ai-bus-mcp/compare/0.4.0...0.5.0
 [0.4.0]: https://github.com/theVosCache/ai-bus-mcp/compare/0.3.0...0.4.0

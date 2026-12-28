@@ -85,6 +85,9 @@ your AI sessions so their MCP processes use it too. When you can't write the fol
 `/usr/local/bin`), aibus downloads and checks the new version as you, and only asks `sudo` (your password) to put it
 in place. Don't run `sudo aibus self-update` itself.
 
+When the [`gh` CLI](https://cli.github.com) is installed and logged in, aibus asks GitHub through it. Otherwise it asks without a login,
+which GitHub limits to 60 requests an hour for your whole network. If that limit is reached, run `gh auth login` or try again later.
+
 ## First steps
 
 1. In Claude Code, ask: *"Watch the local bus with aibus."* It calls `bus_watch`, which posts a `JOINED`, and starts

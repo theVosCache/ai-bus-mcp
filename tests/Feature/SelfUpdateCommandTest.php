@@ -5,9 +5,12 @@ declare(strict_types=1);
 use App\Aibus\Lifecycle\StopServiceAfterUpdate;
 use Humbug\SelfUpdate\Updater;
 use LaravelZero\Framework\Components\Updater\SelfUpdateCommand as LaravelZeroSelfUpdate;
+use Symfony\Component\Process\InputStream;
+use Symfony\Component\Process\Process;
 use TheVosCache\McpSuite\Common\Commands\SelfUpdateCommand;
 use TheVosCache\McpSuite\Common\Setup\SetupGuard;
 use TheVosCache\McpSuite\Common\Update\AfterUpdate;
+use TheVosCache\McpSuite\Common\Update\GhHttpGet;
 use TheVosCache\McpSuite\Common\Update\GithubReleaseStrategy;
 use TheVosCache\McpSuite\Common\Update\HttpGet;
 
@@ -77,6 +80,10 @@ it('is the common package\'s self-update, not Laravel Zero\'s, and runs before s
         ->and(SetupGuard::ALWAYS)->toContain('self-update');
 });
 
+it('asks GitHub through the gh CLI first (the common package decides how)', function () {
+    expect(app(HttpGet::class))->toBeInstanceOf(GhHttpGet::class);
+});
+
 it('installs a newer aibus release when it matches the digest', function () {
     $strategy = strategyWith([
         LATEST => release('0.5.0'),
@@ -132,7 +139,40 @@ it('stops the running server after the swap', function () {
         usleep(50_000);
     }
     expect(config('aibus.home').'/aibus.sock')->not->toBeFile()
-        ->and($hook->message())->toContain('Stopped the aibus server');
+        ->and($hook->message())->toContain('Stopped the aibus server')
+        // The common package says this one, once.
+        ->and($hook->message())->not->toContain('Restart your AI sessions');
+});
+
+it('stops the server also when it restarted during the download, with only the classes loaded before the swap', function () {
+    startServer();
+    // A process of its own: here other tests have loaded the classes already. After the swap nothing can be loaded.
+    $script = <<<'PHP'
+        require 'vendor/autoload.php';
+        $app = require 'bootstrap/app.php';
+        $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+        $hook = $app->make(TheVosCache\McpSuite\Common\Update\AfterUpdate::class);
+        $hook->prepare();
+        echo "prepared\n";
+        fgets(STDIN);
+        foreach (spl_autoload_functions() as $loader) {
+            spl_autoload_unregister($loader);
+        }
+        $hook->afterSwap();
+        echo $hook->message();
+        PHP;
+    $input = new InputStream;
+    $update = new Process([PHP_BINARY, '-r', $script], base_path(), ['AIBUS_HOME' => config('aibus.home')], $input, 20);
+    $update->start();
+    $update->waitUntil(fn (string $type, string $output): bool => str_contains($output, 'prepared'));
+
+    stopServers();
+    startServer();
+    $input->write("swapped\n");
+    $input->close();
+    $update->wait();
+
+    expect($update->getOutput())->toContain('Stopped the aibus server');
 });
 
 it('says nothing about a server when none runs', function () {
@@ -140,5 +180,5 @@ it('says nothing about a server when none runs', function () {
     $hook->prepare();
     $hook->afterSwap();
 
-    expect($hook->message())->not->toContain('Stopped');
+    expect($hook->message())->toBe('');
 });
