@@ -66,7 +66,7 @@ app/Aibus/
   master is refused), and the new `builds/.build-number` committed back to master (pull after a release). Its notes
   are the tag's section of `CHANGELOG.md`, so first move the `[Unreleased]` notes under `## [<version>] - <date>`
   (and add its link at the bottom), commit, then tag. Keep `[Unreleased]` up to date with every user-facing change.
-- `aibus self-update` is the common package's (GitHub releases API, asset `aibus`, SHA-256 digest checked, only
+- `aibus self-update` is the common package's (GitHub releases API, through the `gh` CLI when it has a login, asset `aibus`, SHA-256 digest checked, only
   newer versions); `App\Aibus\Lifecycle\StopServiceAfterUpdate` connects to the server before the swap and stops it
   after. Laravel Zero's own command is removed in `config/commands.php`.
 - `.github/workflows/tests.yml` runs `composer check` (Pint, Larastan level 8, Rector) and Pest on PHP 8.3, 8.4 and

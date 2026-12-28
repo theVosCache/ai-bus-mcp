@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "4c9ff4783c7756730e0ca7da0fef6709",
+    "content-hash": "c4c8895a7de472294ea83a5487f3624c",
     "packages": [
         {
             "name": "brick/math",
@@ -8269,16 +8269,16 @@
         },
         {
             "name": "thevoscache/mcp-suite-common",
-            "version": "0.2.0",
+            "version": "0.4.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/theVosCache/mcp-suite-package-common.git",
-                "reference": "fdef66e252392ed117963ed93d9cdb8297d9e670"
+                "reference": "04bcd7480b9e654a43e2802ae591caf66032fb85"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/theVosCache/mcp-suite-package-common/zipball/fdef66e252392ed117963ed93d9cdb8297d9e670",
-                "reference": "fdef66e252392ed117963ed93d9cdb8297d9e670",
+                "url": "https://api.github.com/repos/theVosCache/mcp-suite-package-common/zipball/04bcd7480b9e654a43e2802ae591caf66032fb85",
+                "reference": "04bcd7480b9e654a43e2802ae591caf66032fb85",
                 "shasum": ""
             },
             "require": {
@@ -8289,10 +8289,14 @@
                 "php": "^8.3"
             },
             "require-dev": {
+                "ext-pdo_sqlite": "*",
                 "laravel/pint": "^1.33",
                 "orchestra/testbench": "^11.4",
                 "pestphp/pest": "^4.7",
                 "pestphp/pest-plugin-laravel": "^4.1"
+            },
+            "suggest": {
+                "ext-pdo_sqlite": "For Sqlite\\Database"
             },
             "type": "library",
             "extra": {
@@ -8316,11 +8320,7 @@
                 "proprietary"
             ],
             "description": "The parts every mcp-suite tool shares: safe file writes, the home folder, versions and builds, self-update, local time and the setup flow.",
-            "support": {
-                "source": "https://github.com/theVosCache/mcp-suite-package-common/tree/0.2.0",
-                "issues": "https://github.com/theVosCache/mcp-suite-package-common/issues"
-            },
-            "time": "2026-12-16T19:02:18+00:00"
+            "time": "2026-12-28T21:42:58+00:00"
         },
         {
             "name": "thevoscache/mcp-suite-service",
@@ -8379,19 +8379,20 @@
         },
         {
             "name": "thevoscache/mcp-suite-tui",
-            "version": "0.3.0",
+            "version": "0.5.0",
             "source": {
                 "type": "git",
                 "url": "git@github.com:theVosCache/mcp-suite-package-tui.git",
-                "reference": "f6e48cd2db9f8ad9caa8f26d20b60d76bcbb6c82"
+                "reference": "bdd25676901310de5506797d5f375e58c674ee2d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/theVosCache/mcp-suite-package-tui/zipball/f6e48cd2db9f8ad9caa8f26d20b60d76bcbb6c82",
-                "reference": "f6e48cd2db9f8ad9caa8f26d20b60d76bcbb6c82",
+                "url": "https://api.github.com/repos/theVosCache/mcp-suite-package-tui/zipball/bdd25676901310de5506797d5f375e58c674ee2d",
+                "reference": "bdd25676901310de5506797d5f375e58c674ee2d",
                 "shasum": ""
             },
             "require": {
+                "ext-sodium": "*",
                 "league/commonmark": "^2.7",
                 "php": "^8.3",
                 "php-tui/php-tui": "^0.2.1"
@@ -8415,7 +8416,7 @@
                 "proprietary"
             ],
             "description": "The common parts for building a terminal screen of an mcp-suite tool on php-tui: the terminal loop, tabs, forms, text input, a scrollable preview, markdown and the theme.",
-            "time": "2026-12-17T18:53:09+00:00"
+            "time": "2026-12-27T15:59:50+00:00"
         },
         {
             "name": "vlucas/phpdotenv",
