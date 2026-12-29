@@ -6,6 +6,5 @@
 
 **.DS_Store
 .env
-/builds/*
-!/builds/.build-number
+/builds/
 /storage/ai-bus
