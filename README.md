@@ -95,3 +95,7 @@ php aibus              # run the CLI from the checkout (data in storage/ai-bus)
 
 What changed per release is in [CHANGELOG.md](CHANGELOG.md). [CLAUDE.md](CLAUDE.md) has the conventions; `docs/PLAN.md` and `docs/plan/` hold the design and its phases. The
 client API between the commands and the server is [docs/api/v2.md](docs/api/v2.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE).

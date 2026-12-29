@@ -6,6 +6,10 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 
 ## [Unreleased]
 
+### Changed
+
+- The license is MIT, see `LICENSE`. It was `proprietary`.
+
 ## [0.6.2] - 2026-12-29
 
 ### Changed
