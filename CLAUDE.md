@@ -58,12 +58,12 @@ app/Aibus/
 
 ## Build production
 - Local builds: `php aibus build` (the common package): the version from git (a release on a clean checkout of a
-  version tag, else the next patch as `-dev`) plus a build number by the date rule, `0.4.1-dev+2026.12.19.2`; the
-  binary is `./builds/aibus` (not in git). The last build number is in `builds/.build-number`, which is committed.
+  version tag: `0.6.2`; else the next patch as `0.6.3-dev`), without a build number; the binary is `./builds/aibus`
+  (not in git). Versions up to 0.6.1 had one (`0.6.1+2026.12.28.1`): `self-update` still reads those.
 - **Releases** use semantic versions (`0.1.0`), like the relay. A version tag on master runs
-  `.github/workflows/release.yml` (the gateway's flow, PHP 8.3): tests, `php aibus build` (the tag as version, plus
-  the build number), a smoke test of the PHAR, a GitHub release with it (a tag that is not a version or not on
-  master is refused), and the new `builds/.build-number` committed back to master (pull after a release). Its notes
+  `.github/workflows/release.yml` (the gateway's flow, PHP 8.3): tests, `php aibus build` (the version is
+  exactly the tag, which is checked), a smoke test of the PHAR and a GitHub release with it (a tag that is not a version
+  or not on master is refused). It commits nothing to master. Its notes
   are the tag's section of `CHANGELOG.md`, so first move the `[Unreleased]` notes under `## [<version>] - <date>`
   (and add its link at the bottom), commit, then tag. Keep `[Unreleased]` up to date with every user-facing change.
 - `aibus self-update` is the common package's (GitHub releases API, through the `gh` CLI when it has a login, asset `aibus`, SHA-256 digest checked, only

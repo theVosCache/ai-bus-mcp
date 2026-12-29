@@ -6,6 +6,13 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-29
+
+### Changed
+
+- **Versions are plain: `0.6.2`**, without the build number after a `+` (`0.6.1+2026.12.28.1`). `aibus self-update` updates from older
+  versions as before.
+
 ## [0.6.1] - 2026-12-28
 
 ### Changed
@@ -171,7 +178,8 @@ The first release.
 - **Documentation**: a README and a docs site at https://thevoscache.github.io/ai-bus-mcp/.
 - **Releases**: a tag on master builds the PHAR and publishes it as a GitHub release.
 
-[Unreleased]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.1...HEAD
+[Unreleased]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.2...HEAD
+[0.6.2]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.1...0.6.2
 [0.6.1]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.0...0.6.1
 [0.6.0]: https://github.com/theVosCache/ai-bus-mcp/compare/0.5.0...0.6.0
 [0.5.0]: https://github.com/theVosCache/ai-bus-mcp/compare/0.4.0...0.5.0
