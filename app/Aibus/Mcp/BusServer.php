@@ -22,7 +22,6 @@ use App\Aibus\Mcp\Tools\BusWatch;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Skill;
 use Laravel\Mcp\Server\Tool;
-use TheVosCache\McpSuite\Service\Server\OwnFile;
 
 /**
  * The bus MCP server, started with `aibus mcp:start bus`: one universal config for every AI. Each process is one
@@ -87,8 +86,6 @@ class BusServer extends Server
 
     protected function boot(): void
     {
-        // A session can stay quiet for hours before its first bus tool: it must still work when an update removed its PHAR.
-        OwnFile::hold();
         $this->version = (string) config('app.version');
         $this->addMethod('initialize', RecordingInitialize::class);
     }
