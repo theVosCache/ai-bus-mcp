@@ -21,11 +21,7 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
   again; before, it refused. It works before `aibus setup` too, waits until the server is really gone (up to 30 seconds) and only fails
   when it still runs.
 - **The server stops by itself when its own `aibus` file is removed or replaced**, so an old version does not keep running after an update.
-- An open AI session keeps working after its `aibus` file was replaced.
-- aibus has the MIT license.
-
-### Changed
-
+- An open AI session keeps working after its `aibus` file was removed or replaced, also when it did not use the bus yet.
 - The license is MIT, see `LICENSE`. It was `proprietary`.
 
 ## [0.6.2] - 2026-12-29

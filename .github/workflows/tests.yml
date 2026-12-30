@@ -32,3 +32,9 @@ jobs:
 
       - name: Tests
         run: ./vendor/bin/pest
+
+      # What only a built PHAR can show; after the tests, because the build changes config/app.php for a moment.
+      - name: An open AI session survives an update
+        run: |
+          php aibus build
+          php tests/Phar/quiet-session.php builds/aibus

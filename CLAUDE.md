@@ -71,6 +71,9 @@ app/Aibus/
   after. Laravel Zero's own command is removed in `config/commands.php`.
 - `.github/workflows/tests.yml` runs `composer check` (Pint, Larastan level 8, Rector) and Pest on PHP 8.3 to
   8.6 for every push to master and every PR. Rector leaves `RemoteSync` without `throw_if`.
+- `php tests/Phar/quiet-session.php builds/aibus` checks with a real PHAR that an open AI session survives an update (Pest has
+  no PHAR to test). `BusServer::boot()` holds the PHAR for that, before the first bus tool. Both workflows run it. Do not build
+  while the tests run: the build changes `config/app.php` for a moment.
 - `box.json` must list only directories that exist; `vendor` goes in through a `finder` with `exclude-dev-files`, so
   the PHAR holds no Pest, PHPStan, Rector or Mockery; the tests of our own packages are excluded by name. `docs/` is developer notes and is never part of the build.
 - The PHAR's command list shows only aibus's own commands plus `mcp:inspector`/`mcp:start`: `config/commands.php`
