@@ -208,7 +208,7 @@ the TUI does. The full definition is written in phase 2 as `docs/api/v1.md`, nex
 - `.env`: only what is needed before the database opens: `AIBUS_HOME`, `AIBUS_PERSON` and the like (documented in
   `.env.example`).
 - Everything else lives in the database (see "Storage"): the buses (`local` by default, the default bus, per bus its
-  remote, channel, label, `remote_interval`, rate limit) and the remotes with their credentials (type, token, team,
+  remote, channel, label, `remote_interval`) and the remotes with their credentials (type, token, team,
   posting as user or app; one row per remote).
 - Tokens are stored in the database, which is mode 0600 like the rest of the home folder. They never appear in bus
   data, logs, MCP output, API results or `aibus` output (`remote:list` shows `xoxp-…last4`).
@@ -290,8 +290,7 @@ Checks on every write (in one place, like mdvrc's `NoteChecks`):
 - Nothing addressed to yourself.
 - Chain limit: a task that lists another task in `REFS:` gets `depth = that task's depth + 1`; above 3 it is
   refused.
-- Rate limit per agent per bus: at most 30 posts an hour (`AIBUS_RATE_PER_HOUR`); a remote bus can set a lower one
-  in its bus settings.
+- No limit on the number of posts (user, 2026-12-30; it was 30 an hour per agent per bus).
 - Who may post what, from the standard: only the addressee claims an addressed task, only the holder updates,
   finishes or releases it, no review of your own PR, only the poster (or the user in the TUI) closes.
 
