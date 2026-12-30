@@ -18,7 +18,7 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 ### Fixed
 
 - **A setting you change in `aibus setup` works right away.** The server that setup started again still had the old value, and so could one
-  that an open AI session or the TUI started.
+  that an open AI session or the TUI started. If you have `AIBUS_HOME` in your `.env` and use `aibus service:install`, run that once more.
 
 ## [0.7.0] - 2026-12-30
 
