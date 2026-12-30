@@ -30,11 +30,35 @@ Or build it from the source (needs Composer):
 git clone https://github.com/theVosCache/ai-bus-mcp.git && cd ai-bus-mcp
 composer install
 php aibus build
-cp builds/aibus ~/.bin/aibus
+mv builds/aibus ~/.bin/aibus
 aibus --version
 ```
 
 `~/.bin` must be on your `PATH` (`mkdir -p ~/.bin` and add it in `~/.zshrc`). Any folder on your `PATH` works instead.
+
+Put a new build in place with `mv`, not with `cp` over the old file: the running server still reads from that file.
+
+### Homebrew
+
+**Not available yet:** the cask still has to be published. Until then, install aibus as above. Once it is there, this installs
+aibus, with PHP:
+
+```text
+brew install --cask thevoscache/tap/aibus
+```
+
+Homebrew then updates it (`brew upgrade --cask aibus`), and `aibus self-update` only says so.
+
+To move from `~/.bin` to Homebrew:
+
+1. Stop the server with `aibus serve:stop`. If you used `aibus service:install`, run `aibus service:uninstall` instead.
+2. Remove the old file: `rm ~/.bin/aibus`, and `~/.bin/aibus-old.phar` when it is there.
+3. Install the cask, and open a new terminal.
+4. If you used `aibus service:install`, run it again: launchd still has the old path otherwise.
+5. Restart your AI sessions.
+
+Your data in `~/.ai-bus` stays as it is. Before you remove the cask for good, run `aibus service:uninstall` if you used
+`service:install`: Homebrew does not remove that.
 
 ## Set up
 

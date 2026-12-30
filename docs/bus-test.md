@@ -27,7 +27,7 @@ repository, write `php <checkout>/aibus` instead, with the full path. When that 
    ```
 
    Do not run `aibus setup` for the test home: these variables replace it. When your own aibus runs as a launchd service, `setup`
-   and `serve:stop` act on that one.
+   waits for that one.
 
 2. Give each AI the test bus as an extra MCP server, then start a new session in both. Claude Code only has it in the folder
    where you run this command:

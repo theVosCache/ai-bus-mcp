@@ -36,5 +36,6 @@ the change takes effect.
 
 The server (`aibus serve:start`) owns the database; nothing else opens it. Every command and MCP process starts it
 when it is not running, and reconnects when it restarts. `aibus service:install` makes it a launchd service, started
-at login and restarted when it stops. After installing a new aibus, run `aibus serve:stop` (or `S` in the TUI) so
-the next command starts the new version. Agents reconnect by themselves.
+at login and restarted when it stops. A server whose own `aibus` file
+is replaced or removed stops by itself within a few seconds, and the next command (or launchd) starts the new version. Agents
+reconnect by themselves.
