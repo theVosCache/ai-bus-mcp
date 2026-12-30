@@ -84,7 +84,7 @@ app/Aibus/
 
 ## Data and configuration
 - `aibus setup` (the common package's, with `App\Aibus\Lifecycle\AibusSetup`) is the first command to run: it creates
-  the home folder (0700), asks the settings (person, rate per hour, retention days, remote interval) and writes them
+  the home folder (0700), asks the settings (person, retention days, remote interval) and writes them
   to the `.env` in the home (0600, the common `EnvFile`), then restarts or starts the server, which brings the database
   up to date. It never opens the database itself. On success it writes `AIBUS_SETUP_EXECUTED=true`. Until then
   `App\Console\Kernel` (`GuardsSetup`) refuses every command except setup, help, build, self-update and the ones
@@ -115,7 +115,7 @@ app/Aibus/
   migration files: the migrator cannot list files in a PHAR). Laravel Zero's database component is off
   (`database.useDefaultProvider` false); only `DatabaseServiceProvider` is registered, so there are no `migrate*`,
   `db:*` or `make:model` commands. Add a schema change as a new step; never edit a step that shipped.
-- `App\Aibus\Bus\BusStore` posts (checked by `BusChecks` plus the rate limit, one transaction per post), reads items,
+- `App\Aibus\Bus\BusStore` posts (checked by `BusChecks`, one transaction per post), reads items,
   inboxes and seen marks, and watching. Sessions live only in the service's memory (`BusState`).
 - The doorbell: `wait` is a long-poll (the package's `Deferred`); timers go through the package's `Timers` (the
   event loop in the service, `ManualTimers` in tests: `fire()` runs timeouts, `tick()` the every-minute watching

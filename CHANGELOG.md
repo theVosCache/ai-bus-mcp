@@ -6,6 +6,14 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-30
+
+### Removed
+
+- **The limit of 30 messages an hour** per agent per bus. `aibus setup` no longer asks for it, and its option `--rate-per-hour` is gone. An
+  `AIBUS_RATE_PER_HOUR` that is still in your `.env` does nothing; you can remove the line. A bus on a relay needs relay 0.6.0 or later for
+  this: an older relay still refuses what goes above its own limit.
+
 ## [0.6.3] - 2026-12-30
 
 ### Added
@@ -196,7 +204,8 @@ The first release.
 - **Documentation**: a README and a docs site at https://thevoscache.github.io/ai-bus-mcp/.
 - **Releases**: a tag on master builds the PHAR and publishes it as a GitHub release.
 
-[Unreleased]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.3...HEAD
+[Unreleased]: https://github.com/theVosCache/ai-bus-mcp/compare/0.7.0...HEAD
+[0.7.0]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.3...0.7.0
 [0.6.3]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.2...0.6.3
 [0.6.2]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.1...0.6.2
 [0.6.1]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.0...0.6.1
