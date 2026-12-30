@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.3', '8.4', '8.5']
+        php: ['8.3', '8.4', '8.5', '8.6']
     name: PHP ${{ matrix.php }}
     steps:
       - uses: actions/checkout@v4
@@ -32,3 +32,9 @@ jobs:
 
       - name: Tests
         run: ./vendor/bin/pest
+
+      # What only a built PHAR can show; after the tests, because the build changes config/app.php for a moment.
+      - name: An open AI session survives an update
+        run: |
+          php aibus build
+          php tests/Phar/quiet-session.php builds/aibus

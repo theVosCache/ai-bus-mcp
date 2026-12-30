@@ -6,8 +6,22 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-30
+
+### Added
+
+- **Ready for Homebrew.** The cask is not published yet. In a cask, `aibus self-update` changes nothing and names the `brew` command, and
+  `aibus service:install` saves a path that survives upgrades. If you use `service:install` with Homebrew's PHP, run it once more after
+  this update: the path it saved before breaks when Homebrew updates PHP.
+- The tests also run on PHP 8.6.
+
 ### Changed
 
+- **`aibus serve:stop` always stops the server.** It also works when launchd keeps the server running, and then says that launchd starts it
+  again; before, it refused. It works before `aibus setup` too, waits until the server is really gone (up to 30 seconds) and only fails
+  when it still runs.
+- **The server stops by itself when its own `aibus` file is removed or replaced**, so an old version does not keep running after an update.
+- An open AI session keeps working after its `aibus` file was removed or replaced, also when it did not use the bus yet.
 - The license is MIT, see `LICENSE`. It was `proprietary`.
 
 ## [0.6.2] - 2026-12-29
@@ -182,7 +196,8 @@ The first release.
 - **Documentation**: a README and a docs site at https://thevoscache.github.io/ai-bus-mcp/.
 - **Releases**: a tag on master builds the PHAR and publishes it as a GitHub release.
 
-[Unreleased]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.2...HEAD
+[Unreleased]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.3...HEAD
+[0.6.3]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.2...0.6.3
 [0.6.2]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.1...0.6.2
 [0.6.1]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.0...0.6.1
 [0.6.0]: https://github.com/theVosCache/ai-bus-mcp/compare/0.5.0...0.6.0
