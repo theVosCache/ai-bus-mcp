@@ -6,6 +6,7 @@ namespace App\Aibus\Client;
 
 use App\Aibus\Bus\BusException;
 use App\Aibus\Server\AibusService;
+use App\Aibus\Support\ShellEnvironment;
 use RuntimeException;
 use TheVosCache\McpSuite\Common\Setup\SetupGuard;
 use TheVosCache\McpSuite\Service\Client\DetachedCommand;
@@ -104,14 +105,16 @@ class BusClient
     }
 
     /**
-     * Starts `aibus serve:start` in the background, detached from this process, on this client's home.
+     * Starts `aibus serve:start` in the background, detached from this process, on this client's home. It reads the
+     * .env itself, so it has the settings of now, also when this process started before they changed.
      *
      * @param  array<string, string>  $env  more environment for the service (setup starts it before its flag is saved)
      */
     public static function startServer(array $env = []): void
     {
         $definition = resolve(AibusService::class);
-        (new DetachedCommand($definition->serveCommand(), [...$definition->serviceEnvironment(), ...$env]))->start();
+        $server = new DetachedCommand($definition->serveCommand(), [...$definition->serviceEnvironment(), ...$env]);
+        ShellEnvironment::during($server->start(...));
     }
 
     /**

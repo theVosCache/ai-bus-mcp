@@ -6,12 +6,19 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-30
+
 ### Added
 
 - **See who else watches a remote bus.** The Agents and Buses tabs, the bus page, `aibus bus:list`, `aibus serve:status` and
   `bus_buses` now also show the agents of others on a bus with a remote. aibus knows them by their messages: an agent is shown from its
   `JOINED` until its `LEFT`, until it posted nothing for 2 hours, or until it left a `CHECK IN REQUEST` unanswered for 15 minutes. `k` on the
   Agents tab asks one to check in.
+
+### Fixed
+
+- **A setting you change in `aibus setup` works right away.** The server that setup started again still had the old value, and so could one
+  that an open AI session or the TUI started.
 
 ## [0.7.0] - 2026-12-30
 
@@ -210,7 +217,8 @@ The first release.
 - **Documentation**: a README and a docs site at https://thevoscache.github.io/ai-bus-mcp/.
 - **Releases**: a tag on master builds the PHAR and publishes it as a GitHub release.
 
-[Unreleased]: https://github.com/theVosCache/ai-bus-mcp/compare/0.7.0...HEAD
+[Unreleased]: https://github.com/theVosCache/ai-bus-mcp/compare/0.8.0...HEAD
+[0.8.0]: https://github.com/theVosCache/ai-bus-mcp/compare/0.7.0...0.8.0
 [0.7.0]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.3...0.7.0
 [0.6.3]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.2...0.6.3
 [0.6.2]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.1...0.6.2

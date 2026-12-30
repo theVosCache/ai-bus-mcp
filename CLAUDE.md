@@ -40,7 +40,7 @@ app/Aibus/
   Mcp/            `aibus mcp:start bus`: BusServer, BusConnection, the tools (`Tools/`), the skill (`Skills/`)
   Tui/            `aibus tui`: AibusScreen, BusData, the views, the backend, and the tabs (`Tabs/`)
   Lifecycle/      hooks into the common package: AibusSetup (setup) and StopServiceAfterUpdate (self-update)
-  Support/        Disks
+  Support/        Disks, ShellEnvironment (a server started from here does not inherit the .env's settings)
 ```
 
 ## Working rules (from the user)
@@ -72,7 +72,7 @@ app/Aibus/
 - `.github/workflows/tests.yml` runs `composer check` (Pint, Larastan level 8, Rector) and Pest on PHP 8.3 to
   8.6 for every push to master and every PR. Rector leaves `RemoteSync` without `throw_if`.
 - `php tests/Phar/quiet-session.php builds/aibus` checks with a real PHAR that an open AI session survives an update (Pest has
-  no PHAR to test). The service package (0.5.1) holds the PHAR at the start of every command for that. Both workflows run it. Do not build
+  no PHAR to test), and `tests/Phar/new-settings.php` that a server starts with the settings that are in the `.env` now. The service package (0.5.1) holds the PHAR at the start of every command for that. Both workflows run it. Do not build
   while the tests run: the build changes `config/app.php` for a moment.
 - `box.json` must list only directories that exist; `vendor` goes in through a `finder` with `exclude-dev-files`, so
   the PHAR holds no Pest, PHPStan, Rector or Mockery; the tests of our own packages are excluded by name. `docs/` is developer notes and is never part of the build.
