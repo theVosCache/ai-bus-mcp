@@ -10,7 +10,8 @@ use TheVosCache\McpSuite\Tui\Theme;
 
 /**
  * Who watches which bus (one row per agent and bus), its session, its last sign of life, the tasks it holds and what
- * waits for it. k sends it a CHECK IN REQUEST on that bus.
+ * waits for it. On a remote bus also the agents of others, without a session: their last sign of life is their last
+ * message. k sends it a CHECK IN REQUEST on that bus.
  */
 final class AgentsTab extends BusTab
 {

@@ -6,6 +6,12 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 
 ## [Unreleased]
 
+### Added
+
+- **See who else watches a remote bus.** The Agents and Buses tabs, the bus page, `aibus bus:list`, `aibus serve:status` and
+  `bus_buses` now also show the agents of others on a bus with a remote. aibus knows them by their messages: an agent is shown from its
+  `JOINED` until its `LEFT`, until it posted nothing for 2 hours, or until it left a `CHECK IN REQUEST` unanswered for 15 minutes. `k` on the Agents tab asks one to check in.
+
 ### Changed
 
 - The license is MIT, see `LICENSE`. It was `proprietary`.

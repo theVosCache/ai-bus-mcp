@@ -201,11 +201,12 @@ final class BusState
     /**
      * The buses, with who watches each and, for a remote bus, its sync state.
      *
+     * @param  ?list<array<string, mixed>>  $watchers  what watchers() gave, when the caller has it already
      * @return list<array<string, mixed>>
      */
-    public function busList(): array
+    public function busList(?array $watchers = null): array
     {
-        $watchers = $this->store->watchers();
+        $watchers ??= $this->watchers();
 
         return array_map(fn (array $bus) => [
             ...$bus,
@@ -323,6 +324,27 @@ final class BusState
         $this->emit('watch.ended', ['bus' => $bus, 'agent' => (string) $session->agent, 'session' => $session->id]);
 
         return $left;
+    }
+
+    /**
+     * Who watches which bus: the agents of this aibus, and on a remote bus also those of others, by the same rules but
+     * from their messages only. An agent that watches here too is listed once, as ours.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function watchers(): array
+    {
+        $watchers = [];
+        $elsewhere = $this->store->watchersElsewhere(now()->subMinutes(self::QUIET_MINUTES), now()->subMinutes(self::CHECK_IN_MINUTES));
+        foreach ($elsewhere as $watcher) {
+            $watchers["{$watcher['bus']}|{$watcher['agent']}"] = [...$watcher, 'elsewhere' => true];
+        }
+        foreach ($this->store->watchers() as $watcher) {
+            $watchers["{$watcher['bus']}|{$watcher['agent']}"] = [...$watcher, 'elsewhere' => false];
+        }
+        ksort($watchers);
+
+        return array_values($watchers);
     }
 
     /**

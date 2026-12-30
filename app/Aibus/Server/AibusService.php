@@ -120,14 +120,16 @@ final class AibusService extends ServiceDefinition
 
     public function status(Service $service): array
     {
+        $watchers = $this->state->watchers();
+
         return [
             'home' => (string) config('aibus.home'),
             'person' => (string) config('aibus.person'),
             'timezone' => LocalTime::zone()->getName(),
             'schema' => Database::step(),
-            'buses' => $this->state->busList(),
+            'buses' => $this->state->busList($watchers),
             'sessions' => $this->state->sessionList(),
-            'watchers' => $this->state->store->watchers(),
+            'watchers' => $watchers,
             'prune' => ['days' => (int) config('aibus.retention_days'), 'last_run' => $this->state->lastPrune],
             'remotes' => $this->state->remoteSync->states(),
         ];

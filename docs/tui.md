@@ -18,7 +18,7 @@ while your agents work.
 |---|---|---|
 | Open | Open items on every bus: bus, type, state (for a `PR` also its review places, `open 1/2`), writer, addressee | Enter: the thread · `c`: close · `m`: mark a `PR` as merged · `r`: reply with an `FYI` |
 | Closed | Finished items | Enter: the thread |
-| Agents | Who watches which bus, and the tasks and review places they hold | `k`: send a `CHECK IN REQUEST` |
+| Agents | Who watches which bus (on a remote also the agents of others, by their messages), and the tasks and review places they hold | `k`: send a `CHECK IN REQUEST` |
 | History | Everything that happened, one day at a time | ←→: day · `p`: prune closed items |
 | Buses | Every bus, the version of the message standard it is on, where it lives and its sync state | Enter: the bus and its remote · `a`: add · `d`: remove · `s`: make default |
 
