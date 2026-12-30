@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 use App\Aibus\Aibus;
 use App\Aibus\Lifecycle\LegacyEnvironment;
+use App\Aibus\Support\ShellEnvironment;
 use App\Console\Kernel;
 use Illuminate\Contracts\Console\Kernel as KernelContract;
 use LaravelZero\Framework\Application;
 use TheVosCache\McpSuite\Common\Home\PharEnvironment;
 use TheVosCache\McpSuite\Common\Home\ToolHome;
+
+// Before the .env is read: a server started from here gets this environment and reads the .env itself.
+ShellEnvironment::remember();
 
 $app = Application::configure(basePath: dirname(__DIR__))->create();
 

@@ -79,8 +79,10 @@ jobs:
           ./builds/aibus bus:list
           ./builds/aibus serve:stop
 
-      - name: An open AI session survives an update
-        run: php tests/Phar/quiet-session.php builds/aibus
+      - name: An open AI session survives an update, and new settings count
+        run: |
+          php tests/Phar/quiet-session.php builds/aibus
+          php tests/Phar/new-settings.php builds/aibus
 
       - name: Keep the PHAR (manual runs)
         if: github.ref_type != 'tag'

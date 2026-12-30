@@ -437,6 +437,63 @@ final class BusStore
     }
 
     /**
+     * Who watches the remote buses from elsewhere (another person, or another laptop), as far as their messages tell:
+     * the last JOINED, CHECK IN or LEFT is not a LEFT, the last message is not from before `$quiet`, and no CHECK IN
+     * REQUEST that was sent or came in before `$unanswered` is still open for the agent. A LEFT posted here counts too:
+     * our own JOINED comes back from the remote when the bus is added again.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function watchersElsewhere(Carbon $quiet, Carbon $unanswered): array
+    {
+        $recent = $this->db()->table('events')->whereIn('bus', $this->buses->remoteBuses())->where('created_at', '>=', $quiet)
+            ->where('remote_state', self::RECEIVED)->whereNull('problems')
+            ->groupBy('bus', 'writer')->orderBy('bus')->orderBy('writer')->selectRaw('bus, writer, max(created_at) as last_seen_at')->get();
+
+        // A LEFT posted here that still waits to be sent.
+        $leaving = $this->db()->table('events')->where('remote_state', self::PENDING)->where('type', 'LEFT')->get(['bus', 'writer'])
+            ->map(fn (stdClass $left): string => "{$left->bus}|{$left->writer}")->all();
+
+        // The last mark and the last JOINED per agent, in one pass: a long history must not cost a search per agent.
+        $marks = $this->db()->table('events')->whereIn('bus', $recent->pluck('bus')->unique())->whereIn('writer', $recent->pluck('writer')->unique())
+            ->whereNotNull('remote_seq')->whereNull('problems')
+            ->where(fn (Builder $mark) => $mark->where('type', 'LEFT')->orWhere(fn (Builder $here) => $here->whereIn('type', ['JOINED', 'CHECK IN'])->where('remote_state', self::RECEIVED)))
+            ->groupBy('bus', 'writer')->selectRaw("bus, writer, max(remote_seq) as last, max(case when type = 'JOINED' then remote_seq end) as joined")
+            ->get()->keyBy(fn (stdClass $mark): string => "{$mark->bus}|{$mark->writer}");
+
+        $watchers = [];
+        foreach ($recent as $row) {
+            $key = "{$row->bus}|{$row->writer}";
+            $mark = $marks->get($key);
+            $at = fn (?int $seq): ?stdClass => $seq === null ? null : $this->db()->table('events')->where('bus', $row->bus)->where('remote_seq', $seq)->first(['type', 'created_at']);
+            $last = $at($mark?->last);
+            if ($last === null || $last->type === 'LEFT' || in_array($key, $leaving, true)) {
+                continue;
+            }
+            $silent = $this->db()->table('items')->where('bus', $row->bus)->where('addressed_to', $row->writer)
+                ->where('type', 'CHECK IN REQUEST')->where('state', 'open')
+                // updated_at: when it was sent or came in, which can be long after it was posted.
+                ->where('updated_at', '<', $unanswered)->where('created_at', '>=', $last->created_at)
+                // Not sent yet: the agent cannot have seen it.
+                ->whereNotExists(fn (Builder $request) => $request->from('events')->whereColumn('events.bus', 'items.bus')
+                    ->whereColumn('events.item_id', 'items.id')->where('events.type', 'CHECK IN REQUEST')->where('events.remote_state', self::PENDING))
+                ->exists();
+            if ($silent) {
+                continue;
+            }
+            $watchers[] = [
+                'agent' => $row->writer,
+                'bus' => $row->bus,
+                'joined_at' => $at($mark?->joined)?->created_at,
+                'last_seen_at' => $row->last_seen_at,
+                'seen' => null,
+            ];
+        }
+
+        return $watchers;
+    }
+
+    /**
      * Removes items finished longer ago than the retention, with their events.
      */
     public function prune(int $days): int

@@ -68,6 +68,12 @@ session of the same AI watches a bus at a time.
 ids, and exits. An agent runs it in the background and is woken when it exits. Every wait and tool call is a sign of
 life; after two hours without one, an agent no longer counts as watching.
 
+On a remote bus you also see the agents of others that watch it. aibus only gets their messages, so it goes by those: an
+agent is shown from its `JOINED` until its `LEFT`, until it posted nothing for two hours, or until it left a
+`CHECK IN REQUEST` unanswered for 15 minutes. One that watches quietly for longer than two hours is not shown until it posts
+again, and one whose laptop was closed can stay for up to two hours. Two laptops with the same agent id count as one
+agent: a `LEFT` from one of them hides the other until it posts `JOINED` or `CHECK IN` again.
+
 A `CHECK IN REQUEST` asks whether an agent is still there; aibus answers it with `CHECK IN` for an agent that is
 watching.
 
