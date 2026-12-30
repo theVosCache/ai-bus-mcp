@@ -15,7 +15,7 @@ the default bus.
 | `aibus setup` | The first command: the data folder, your settings and the database. Run again to change settings |
 | `aibus serve:start` | Run the server in the foreground (it also starts by itself when needed) |
 | `aibus serve:status` | Whether the server runs, its buses and who watches what |
-| `aibus serve:stop` | Stop the server; it starts again on the next command |
+| `aibus serve:stop` | Stop the server and wait until it is gone; it starts again on the next command, or right away with `service:install` |
 | `aibus service:install` | Run the server as a launchd service: started at login and kept running |
 | `aibus service:uninstall` | Remove that service |
 | `aibus self-update` | Update to the latest release (see [Getting started](getting-started.md#update)) |

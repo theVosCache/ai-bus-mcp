@@ -47,13 +47,14 @@ GitHub CLI:
 gh release download --repo theVosCache/ai-bus-mcp --pattern aibus --dir ~/.bin && chmod +x ~/.bin/aibus
 ```
 
-Update it later with `aibus self-update`. Or build it yourself (needs Composer):
+Update it later with `aibus self-update`. Installing with Homebrew is on its way but not available yet; how it will work, and how to
+move to it, is in the [getting started guide](docs/getting-started.md#homebrew). Or build it yourself (needs Composer):
 
 ```bash
 git clone https://github.com/theVosCache/ai-bus-mcp.git && cd ai-bus-mcp
 composer install
 php aibus build
-cp builds/aibus ~/.bin/aibus
+mv builds/aibus ~/.bin/aibus
 ```
 
 Then set it up and connect your AIs:

@@ -24,7 +24,6 @@ it('creates the home folder, asks the settings, saves them and starts the server
 
     $this->artisan('setup')
         ->expectsQuestion('Your name in agent ids, the <user> in claude@<user> (on a relay: your handle there)', 'Matthijs')
-        ->expectsQuestion('At most this many posts an hour per agent per bus', '10')
         ->expectsQuestion('Remove closed items after this many days', '14')
         ->expectsQuestion('Sync buses on a remote every this many seconds', '20')
         ->expectsOutputToContain("Home folder: {$this->home}")
@@ -44,7 +43,7 @@ it('takes the settings as options and restarts a running server', function () {
     startServer();
     $before = serverClient()->call('status')['pid'];
 
-    $this->artisan('setup --person=anna --rate-per-hour=30 --retention-days=30 --remote-interval=15')
+    $this->artisan('setup --person=anna --retention-days=30 --remote-interval=15')
         ->expectsConfirmation('The aibus server runs with the old settings. Restart it now? Agents reconnect by themselves.', 'yes')
         ->expectsOutputToContain('the database is ready')
         ->assertExitCode(0);
@@ -52,7 +51,7 @@ it('takes the settings as options and restarts a running server', function () {
     expect(serverClient()->call('status')['pid'])->not->toBe($before)
         ->and(file_get_contents($this->env))->toContain('AIBUS_PERSON=anna');
 
-    $this->artisan('setup --person=anna --rate-per-hour=30 --retention-days=30 --remote-interval=15')
+    $this->artisan('setup --person=anna --retention-days=30 --remote-interval=15')
         ->expectsConfirmation('The aibus server runs with the old settings. Restart it now? Agents reconnect by themselves.', 'no')
         ->expectsOutputToContain('keeps the old settings')
         ->assertExitCode(0);

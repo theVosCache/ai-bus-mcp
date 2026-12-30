@@ -71,13 +71,12 @@ it('refuses a reply to an id that is not on the bus', function () {
         ->toThrow(BusException::class, 'no message TK-AAAAAA');
 });
 
-it('refuses the 31st post in an hour', function () {
-    config(['aibus.rate_per_hour' => 3]);
-    foreach (range(1, 3) as $i) {
+it('has no limit on how many messages an agent posts', function () {
+    foreach (range(1, 40) as $i) {
         postTask($this->store, $this->claude);
     }
 
-    expect(fn () => postTask($this->store, $this->claude))->toThrow(BusException::class, 'that is the limit');
+    expect($this->store->history())->toHaveCount(40);
 });
 
 it('refuses a task chain deeper than 3', function () {

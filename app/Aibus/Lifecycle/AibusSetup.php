@@ -16,7 +16,7 @@ use TheVosCache\McpSuite\Common\Setup\Setting;
 use TheVosCache\McpSuite\Common\Setup\SetupDefinition;
 
 /**
- * What `aibus setup` asks (the person and the bus limits) and does afterwards: the server reads the settings when it
+ * What `aibus setup` asks (the person, how long closed items stay and how often remotes sync) and does afterwards: the server reads the settings when it
  * starts and brings the database up to date then (it is the only process that opens it), so a running server is
  * restarted and a stopped one started.
  */
@@ -35,7 +35,6 @@ final class AibusSetup implements SetupDefinition
                     : null,
                 lowercase: true,
             ),
-            $this->number('AIBUS_RATE_PER_HOUR', 'rate-per-hour', 'At most this many posts an hour per agent per bus', 'aibus.rate_per_hour'),
             $this->number('AIBUS_RETENTION_DAYS', 'retention-days', 'Remove closed items after this many days', 'aibus.retention_days'),
             $this->number('AIBUS_REMOTE_INTERVAL', 'remote-interval', 'Sync buses on a remote every this many seconds', 'aibus.remote_interval'),
         ];

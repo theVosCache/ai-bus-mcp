@@ -43,9 +43,6 @@ use TheVosCache\McpSuite\Common\Time\LocalTime;
  */
 final class BusStore
 {
-    /** Types aibus posts itself; they do not count for the rate limit. */
-    private const array OWN_TYPES = ['JOINED', 'LEFT', 'CHECK IN'];
-
     /** The remote state of an event on a remote bus: waiting to be sent, sent, read from the remote, or refused by it. */
     public const string PENDING = 'pending';
 
@@ -169,10 +166,6 @@ final class BusStore
                 $problems[] = "Bus '{$bus}' is set up for its remote but waits for its credentials (aibus bus:remote {$bus}). Ask your user to set them; nothing is posted there until then.";
             } elseif ($handle !== null && $writer->user !== $handle) {
                 $problems[] = "Bus '{$bus}' is on a remote where you post as {$handle}: your id must end in @{$handle}, not @{$writer->user}.".($writer->isPerson() ? ' Set AIBUS_PERSON to '.$handle.'.' : " Call bus_session with agent set to {$writer->ai}@{$handle}.");
-            }
-
-            if (! in_array($type->value, self::OWN_TYPES, true) && $this->postsInLastHour($bus, $writer) >= (int) config('aibus.rate_per_hour')) {
-                $problems[] = 'You posted '.config('aibus.rate_per_hour').' messages on this bus in the last hour; that is the limit. Ask your user before posting more.';
             }
 
             if ($problems !== []) {
@@ -1059,12 +1052,6 @@ final class BusStore
     private function claimsOf(string $bus, AgentId $agent): array
     {
         return array_values($this->db()->table('items')->where('bus', $bus)->where('type', 'TASK')->where('state', 'claimed')->where('holder', (string) $agent)->oldest()->pluck('id')->map(fn ($id) => new MessageId((string) $id))->all());
-    }
-
-    private function postsInLastHour(string $bus, AgentId $writer): int
-    {
-        return $this->db()->table('events')->where('bus', $bus)->where('writer', (string) $writer)
-            ->whereNotIn('type', self::OWN_TYPES)->where('created_at', '>=', now()->subHour())->count();
     }
 
     /**

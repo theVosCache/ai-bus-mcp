@@ -69,8 +69,11 @@ app/Aibus/
 - `aibus self-update` is the common package's (GitHub releases API, through the `gh` CLI when it has a login, asset `aibus`, SHA-256 digest checked, only
   newer versions); `App\Aibus\Lifecycle\StopServiceAfterUpdate` connects to the server before the swap and stops it
   after. Laravel Zero's own command is removed in `config/commands.php`.
-- `.github/workflows/tests.yml` runs `composer check` (Pint, Larastan level 8, Rector) and Pest on PHP 8.3, 8.4 and
-  8.5 for every push to master and every PR. Rector leaves `RemoteSync` without `throw_if`.
+- `.github/workflows/tests.yml` runs `composer check` (Pint, Larastan level 8, Rector) and Pest on PHP 8.3 to
+  8.6 for every push to master and every PR. Rector leaves `RemoteSync` without `throw_if`.
+- `php tests/Phar/quiet-session.php builds/aibus` checks with a real PHAR that an open AI session survives an update (Pest has
+  no PHAR to test). The service package (0.5.1) holds the PHAR at the start of every command for that. Both workflows run it. Do not build
+  while the tests run: the build changes `config/app.php` for a moment.
 - `box.json` must list only directories that exist; `vendor` goes in through a `finder` with `exclude-dev-files`, so
   the PHAR holds no Pest, PHPStan, Rector or Mockery; the tests of our own packages are excluded by name. `docs/` is developer notes and is never part of the build.
 - The PHAR's command list shows only aibus's own commands plus `mcp:inspector`/`mcp:start`: `config/commands.php`
@@ -81,7 +84,7 @@ app/Aibus/
 
 ## Data and configuration
 - `aibus setup` (the common package's, with `App\Aibus\Lifecycle\AibusSetup`) is the first command to run: it creates
-  the home folder (0700), asks the settings (person, rate per hour, retention days, remote interval) and writes them
+  the home folder (0700), asks the settings (person, retention days, remote interval) and writes them
   to the `.env` in the home (0600, the common `EnvFile`), then restarts or starts the server, which brings the database
   up to date. It never opens the database itself. On success it writes `AIBUS_SETUP_EXECUTED=true`. Until then
   `App\Console\Kernel` (`GuardsSetup`) refuses every command except setup, help, build, self-update and the ones
@@ -105,13 +108,14 @@ app/Aibus/
 - API v2: the package's hello, then `session.open` (with `ai` for an MCP client aibus knows, or `agent`); a v1 hello
   is refused. The methods are handler classes in `app/Aibus/Server/Methods` (buses, sessions, watching and `wait`,
   messages, remotes, `server.stop`); a refusal is a `BusException`, answered as the service's error with `problems`.
-  `aibus serve:stop` and `serve:status` are aibus's own; `service:install`/`service:uninstall` the package's (label
+  `aibus serve:status` is aibus's own; `serve:stop` (which Homebrew runs before an upgrade, also before `setup`) and
+  `service:install`/`service:uninstall` are the package's (label
   `nl.thevoscache.aibus`, in `config('aibus.user_home')/Library/LaunchAgents`).
 - One SQLite file `<home>/aibus.sqlite` (0600). The schema is numbered steps in `App\Aibus\Bus\Storage\Database` (no
   migration files: the migrator cannot list files in a PHAR). Laravel Zero's database component is off
   (`database.useDefaultProvider` false); only `DatabaseServiceProvider` is registered, so there are no `migrate*`,
   `db:*` or `make:model` commands. Add a schema change as a new step; never edit a step that shipped.
-- `App\Aibus\Bus\BusStore` posts (checked by `BusChecks` plus the rate limit, one transaction per post), reads items,
+- `App\Aibus\Bus\BusStore` posts (checked by `BusChecks`, one transaction per post), reads items,
   inboxes and seen marks, and watching. Sessions live only in the service's memory (`BusState`).
 - The doorbell: `wait` is a long-poll (the package's `Deferred`); timers go through the package's `Timers` (the
   event loop in the service, `ManualTimers` in tests: `fire()` runs timeouts, `tick()` the every-minute watching
@@ -199,7 +203,7 @@ app/Aibus/
   `docs/standard/<version>/types/` has none.
 
 ## Conventions
-- PHP 8.3 to 8.5: `config.platform.php` is 8.3.0; no 8.4-only language features (Rector's PHP 8.3 set). PSR-12 via
+- PHP 8.3 to 8.6: `config.platform.php` is 8.3.0; no 8.4-only language features (Rector's PHP 8.3 set). PSR-12 via
   Pint, 4-space indent. `composer check` (Pint, Larastan level 8, Rector) passes before anything is done. Classes `StudlyCase`, methods and variables `camelCase`.
 - Commands live in `app/Commands`. Every command gets a test in `tests/Feature` (`FooCommand` → `FooCommandTest`).
 - Commands are grouped by what they act on (`bus:`, `item:`, `serve:`, `service:`, `skill:`); only `setup`,

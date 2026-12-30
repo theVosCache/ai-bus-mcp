@@ -18,16 +18,15 @@ Use a test home, so your own buses stay out of it. In these commands `aibus` is 
 repository, write `php <checkout>/aibus` instead, with the full path. When that checkout's
 `.env` has `APP_ENV=local`, also set `APP_ENV=testing` everywhere `AIBUS_HOME` is set: else the test runs on the checkout's own service.
 
-1. Start a service on the test home, with your own name. Keep this terminal open. The usual limit of 30 posts an hour is too low
-   for this test, so this service gets a higher one:
+1. Start a service on the test home, with your own name. Keep this terminal open:
 
    ```bash
-   export AIBUS_HOME="$HOME/.aibus-test" AIBUS_SETUP_EXECUTED=true AIBUS_PERSON=matthijs AIBUS_RATE_PER_HOUR=500
+   export AIBUS_HOME="$HOME/.aibus-test" AIBUS_SETUP_EXECUTED=true AIBUS_PERSON=matthijs
    aibus serve:start
    ```
 
    Do not run `aibus setup` for the test home: these variables replace it. When your own aibus runs as a launchd service, `setup`
-   and `serve:stop` act on that one.
+   waits for that one.
 
 2. Give each AI the test bus as an extra MCP server, then start a new session in both. Claude Code only has it in the folder
    where you run this command:

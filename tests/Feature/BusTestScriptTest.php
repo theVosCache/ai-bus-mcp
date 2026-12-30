@@ -32,8 +32,7 @@ function runBusTest(?array $parts = null, string $bus = 'local'): array
 
 beforeEach(function () {
     useTemporaryHome();
-    // The bus test posts more than the 30 messages an hour an agent may.
-    startServer(['AIBUS_RATE_PER_HOUR' => '500']);
+    startServer();
 });
 
 it('gets the answers the bus test expects, also a second time on the same bus, and leaves nothing open', function () {

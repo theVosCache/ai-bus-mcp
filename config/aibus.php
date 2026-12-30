@@ -19,11 +19,6 @@ return [
     'person' => strtolower((string) env('AIBUS_PERSON', getenv('USER') ?: 'me')),
 
     /*
-     * At most this many posts an hour per agent per bus.
-     */
-    'rate_per_hour' => (int) env('AIBUS_RATE_PER_HOUR', 30),
-
-    /*
      * The kinds of remote a bus can live on: name => a class implementing App\Aibus\RemoteDrivers\RemoteDriver. A bus has at most
      * one remote (aibus bus:add <bus> --remote=<driver>). Add a driver here to support another kind of remote.
      */
