@@ -23,6 +23,14 @@ final class ShellEnvironment
     }
 
     /**
+     * Whether a variable was set when this process started, so not by the .env.
+     */
+    public static function has(string $key): bool
+    {
+        return isset((self::$variables ?? getenv())[$key]);
+    }
+
+    /**
      * Runs something that starts a process, with the environment this process was started with.
      *
      * @param  callable(): void  $start

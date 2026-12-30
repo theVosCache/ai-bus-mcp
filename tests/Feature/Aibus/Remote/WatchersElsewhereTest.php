@@ -135,6 +135,24 @@ it('does not hold a CHECK IN REQUEST that was not sent yet against an agent', fu
 
     $this->travel(20)->minutes();
     expect(($this->agents)())->toBe(['claude@anna']);
+
+    // Sent now: the agent has 15 minutes from here.
+    $this->relay->refuseAll = null;
+    expect(($this->agents)())->toBe(['claude@anna'])
+        ->and(end($this->relay->events['team'])['type'])->toBe('CHECK IN REQUEST');
+    $this->travel(14)->minutes();
+    expect(($this->agents)())->toBe(['claude@anna']);
+    $this->travel(2)->minutes();
+    expect(($this->agents)())->toBe([]);
+});
+
+it('lists our own agent as ours when its bus was removed and added again while it watched', function () {
+    $claude = $this->api->connect('mcp', 'claude');
+    $this->api->handle($claude, 'watch', ['bus' => 'team']);
+    ($this->call)('bus.remove', ['name' => 'team']);
+    ($this->call)('bus.add', ['name' => 'team', 'remote' => 'relay', 'settings' => ['url' => 'https://relay.example.com', 'token' => 'token-1234']]);
+
+    expect(array_column(($this->watchers)(), 'elsewhere', 'agent'))->toBe(['claude@matthijs' => false]);
 });
 
 it('forgets the others when the bus is local again', function () {

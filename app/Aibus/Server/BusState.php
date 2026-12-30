@@ -337,7 +337,9 @@ final class BusState
         $watchers = [];
         $elsewhere = $this->store->watchersElsewhere(now()->subMinutes(self::QUIET_MINUTES), now()->subMinutes(self::CHECK_IN_MINUTES));
         foreach ($elsewhere as $watcher) {
-            $watchers["{$watcher['bus']}|{$watcher['agent']}"] = [...$watcher, 'elsewhere' => true];
+            // A session here can still watch a bus that was removed and added again.
+            $here = collect($this->sessions)->contains(fn (Session $session): bool => isset($session->watching[$watcher['bus']]) && (string) $session->agent === $watcher['agent']);
+            $watchers["{$watcher['bus']}|{$watcher['agent']}"] = [...$watcher, 'elsewhere' => ! $here];
         }
         foreach ($this->store->watchers() as $watcher) {
             $watchers["{$watcher['bus']}|{$watcher['agent']}"] = [...$watcher, 'elsewhere' => false];

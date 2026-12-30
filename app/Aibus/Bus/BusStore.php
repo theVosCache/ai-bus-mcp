@@ -439,8 +439,8 @@ final class BusStore
     /**
      * Who watches the remote buses from elsewhere (another person, or another laptop), as far as their messages tell:
      * the last JOINED, CHECK IN or LEFT is not a LEFT, the last message is not from before `$quiet`, and no CHECK IN
-     * REQUEST posted before `$unanswered` (and sent by now) is still open for the agent. A LEFT posted here counts too: our own
-     * JOINED comes back from the remote when the bus is added again.
+     * REQUEST that was sent or came in before `$unanswered` is still open for the agent. A LEFT posted here counts too:
+     * our own JOINED comes back from the remote when the bus is added again.
      *
      * @return list<array<string, mixed>>
      */
@@ -454,18 +454,26 @@ final class BusStore
         $leaving = $this->db()->table('events')->where('remote_state', self::PENDING)->where('type', 'LEFT')->get(['bus', 'writer'])
             ->map(fn (stdClass $left): string => "{$left->bus}|{$left->writer}")->all();
 
+        // The last mark and the last JOINED per agent, in one pass: a long history must not cost a search per agent.
+        $marks = $this->db()->table('events')->whereIn('bus', $recent->pluck('bus')->unique())->whereIn('writer', $recent->pluck('writer')->unique())
+            ->whereNotNull('remote_seq')->whereNull('problems')
+            ->where(fn (Builder $mark) => $mark->where('type', 'LEFT')->orWhere(fn (Builder $here) => $here->whereIn('type', ['JOINED', 'CHECK IN'])->where('remote_state', self::RECEIVED)))
+            ->groupBy('bus', 'writer')->selectRaw("bus, writer, max(remote_seq) as last, max(case when type = 'JOINED' then remote_seq end) as joined")
+            ->get()->keyBy(fn (stdClass $mark): string => "{$mark->bus}|{$mark->writer}");
+
         $watchers = [];
         foreach ($recent as $row) {
-            $posted = fn (): Builder => $this->db()->table('events')->where('bus', $row->bus)->where('writer', $row->writer)->whereNull('problems');
-            $last = $posted()->whereNotNull('remote_seq')
-                ->where(fn (Builder $mark) => $mark->where('type', 'LEFT')->orWhere(fn (Builder $here) => $here->whereIn('type', ['JOINED', 'CHECK IN'])->where('remote_state', self::RECEIVED)))
-                ->orderByDesc('remote_seq')->first(['type', 'created_at']);
-            if ($last === null || $last->type === 'LEFT' || in_array("{$row->bus}|{$row->writer}", $leaving, true)) {
+            $key = "{$row->bus}|{$row->writer}";
+            $mark = $marks->get($key);
+            $at = fn (?int $seq): ?stdClass => $seq === null ? null : $this->db()->table('events')->where('bus', $row->bus)->where('remote_seq', $seq)->first(['type', 'created_at']);
+            $last = $at($mark?->last);
+            if ($last === null || $last->type === 'LEFT' || in_array($key, $leaving, true)) {
                 continue;
             }
             $silent = $this->db()->table('items')->where('bus', $row->bus)->where('addressed_to', $row->writer)
                 ->where('type', 'CHECK IN REQUEST')->where('state', 'open')
-                ->where('created_at', '<', $unanswered)->where('created_at', '>=', $last->created_at)
+                // updated_at: when it was sent or came in, which can be long after it was posted.
+                ->where('updated_at', '<', $unanswered)->where('created_at', '>=', $last->created_at)
                 // Not sent yet: the agent cannot have seen it.
                 ->whereNotExists(fn (Builder $request) => $request->from('events')->whereColumn('events.bus', 'items.bus')
                     ->whereColumn('events.item_id', 'items.id')->where('events.type', 'CHECK IN REQUEST')->where('events.remote_state', self::PENDING))
@@ -476,7 +484,7 @@ final class BusStore
             $watchers[] = [
                 'agent' => $row->writer,
                 'bus' => $row->bus,
-                'joined_at' => $posted()->where('type', 'JOINED')->where('remote_state', self::RECEIVED)->orderByDesc('remote_seq')->value('created_at'),
+                'joined_at' => $at($mark?->joined)?->created_at,
                 'last_seen_at' => $row->last_seen_at,
                 'seen' => null,
             ];

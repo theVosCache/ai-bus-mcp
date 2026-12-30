@@ -14,6 +14,7 @@ use App\Aibus\Server\Methods\ServerMethods;
 use App\Aibus\Server\Methods\SessionMethods;
 use App\Aibus\Server\Methods\WatchMethods;
 use App\Aibus\Skill\StandardCopy;
+use App\Aibus\Support\ShellEnvironment;
 use Phar;
 use RuntimeException;
 use TheVosCache\McpSuite\Common\Time\LocalTime;
@@ -209,10 +210,16 @@ final class AibusService extends ServiceDefinition
     }
 
     /**
-     * The service started by a client or by launchd uses the same home as the one that started it.
+     * The service started by a client or by launchd uses the same home as the one that started it. A home that comes
+     * from the .env is left out: the service reads that same .env and finds it there. With the home in its environment
+     * it would look for a .env in that home instead, and could get other settings than the ones that count here.
      */
     public function serviceEnvironment(): array
     {
+        if (! ShellEnvironment::has('AIBUS_HOME') && getenv('AIBUS_HOME') === config('aibus.home')) {
+            return [];
+        }
+
         return ['AIBUS_HOME' => (string) config('aibus.home')];
     }
 }

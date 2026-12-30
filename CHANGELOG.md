@@ -36,6 +36,7 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
   `aibus service:install` saves a path that survives upgrades. If you use `service:install` with Homebrew's PHP, run it once more after
   this update: the path it saved before breaks when Homebrew updates PHP.
 - The tests also run on PHP 8.6.
+
 ### Changed
 
 - **`aibus serve:stop` always stops the server.** It also works when launchd keeps the server running, and then says that launchd starts it
