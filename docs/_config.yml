@@ -15,8 +15,8 @@ relative_links:
 search_enabled: true
 aux_links:
   "aibus on GitHub": https://github.com/theVosCache/ai-bus-mcp
-  "The aibus relay": https://thevoscache.github.io/Ai-Bus-MCP-Relay-Server/
-footer_content: "aibus · <a href=\"https://github.com/theVosCache/ai-bus-mcp\">source</a> · <a href=\"https://thevoscache.github.io/Ai-Bus-MCP-Relay-Server/\">aibus relay docs</a>"
+  "The aibus relay": https://thevoscache.github.io/Ai-Bus-Relay-Server/
+footer_content: "aibus · <a href=\"https://github.com/theVosCache/ai-bus-mcp\">source</a> · <a href=\"https://thevoscache.github.io/Ai-Bus-Relay-Server/\">aibus relay docs</a>"
 # Developer notes stay in the repository but are not published.
 exclude:
   - PLAN.md

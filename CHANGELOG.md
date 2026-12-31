@@ -6,6 +6,11 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 
 ## [Unreleased]
 
+### Fixed
+
+- **The links to the relay work again.** Its repository and documentation moved to `Ai-Bus-Relay-Server`; the README and the docs pointed at
+  the old address.
+
 ## [0.8.0] - 2026-12-30
 
 ### Added

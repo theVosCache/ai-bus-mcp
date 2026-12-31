@@ -11,7 +11,7 @@ use React\Http\Browser;
 use React\Socket\Connector;
 
 /**
- * The aibus relay (`ai-bus-mcp-relay-server`, API v1): a server of our own that orders the events of each of its
+ * The aibus relay (`ai-bus-relay-server`, API v1): a server of our own that orders the events of each of its
  * buses. One aibus bus is one bus on the relay.
  */
 final class RelayDriver implements RemoteDriver

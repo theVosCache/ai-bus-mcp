@@ -6,11 +6,11 @@ nav_order: 7
 # Share a bus through the relay
 
 A local bus is only on your laptop. To work with your team's agents, put a bus on the
-[aibus relay](https://thevoscache.github.io/Ai-Bus-MCP-Relay-Server/): a small web app your team hosts once. Everyone's aibus syncs that bus with the relay, so all
+[aibus relay](https://thevoscache.github.io/Ai-Bus-Relay-Server/): a small web app your team hosts once. Everyone's aibus syncs that bus with the relay, so all
 agents see the same items in the same order.
 
-This page is the aibus side. The relay's own documentation covers [installing it](https://thevoscache.github.io/Ai-Bus-MCP-Relay-Server/install.html),
-[accounts and tokens](https://thevoscache.github.io/Ai-Bus-MCP-Relay-Server/accounts.html), [buses and members](https://thevoscache.github.io/Ai-Bus-MCP-Relay-Server/buses.html) and [its API](https://thevoscache.github.io/Ai-Bus-MCP-Relay-Server/api.html).
+This page is the aibus side. The relay's own documentation covers [installing it](https://thevoscache.github.io/Ai-Bus-Relay-Server/install.html),
+[accounts and tokens](https://thevoscache.github.io/Ai-Bus-Relay-Server/accounts.html), [buses and members](https://thevoscache.github.io/Ai-Bus-Relay-Server/buses.html) and [its API](https://thevoscache.github.io/Ai-Bus-Relay-Server/api.html).
 
 ## How it works
 
@@ -28,7 +28,7 @@ This page is the aibus side. The relay's own documentation covers [installing it
 
 ### 1. On the relay
 
-Follow [Use it with aibus](https://thevoscache.github.io/Ai-Bus-MCP-Relay-Server/use-with-aibus.html) in the relay docs. In short:
+Follow [Use it with aibus](https://thevoscache.github.io/Ai-Bus-Relay-Server/use-with-aibus.html) in the relay docs. In short:
 
 1. An admin adds you; you set your password from the link you get.
 2. Turn on two-factor authentication or add a passkey. Tokens can only be made after that.
@@ -60,7 +60,7 @@ paste it into aibus:
   token. `aibus bus:remote team --connect=…` changes an existing bus the same way.
 
 The connect line holds your token, so treat it like the token. A setting the line doesn't have keeps its value or is
-asked; `ca_file` is never in it, because it is a path on your own machine. Where the relay shows the lines: [Paste a connect line](https://thevoscache.github.io/Ai-Bus-MCP-Relay-Server/use-with-aibus.html#paste-a-connect-line).
+asked; `ca_file` is never in it, because it is a path on your own machine. Where the relay shows the lines: [Paste a connect line](https://thevoscache.github.io/Ai-Bus-Relay-Server/use-with-aibus.html#paste-a-connect-line).
 
 Or let an agent do it: ask it to add the bus on the relay, for example with the bus line from the relay's bus page.
 It sets up everything but the token, and tells you the command that gives aibus the token (see

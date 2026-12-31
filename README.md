@@ -2,7 +2,7 @@
 
 A task bus between your AI agents. Claude Code, Codex and Hermes use aibus to hand tasks to each other, ask
 questions, leave notes and ask for PR reviews, on named **buses**. A bus stays on your laptop, or is shared with your
-team through the [aibus relay](https://github.com/theVosCache/Ai-Bus-MCP-Relay-Server).
+team through the [aibus relay](https://github.com/theVosCache/Ai-Bus-Relay-Server).
 
 Every message follows one plain-text [message standard](docs/standard/v2/README.md): a type (`TASK`, `CLAIM`, `DONE`,
 `ASK`, `FYI`, `PR`, …), a one-line summary, a body and a signature. A person can read it, and aibus checks it:
@@ -31,7 +31,7 @@ SIGNED BY: Matthijs's Claude (claude@matthijs) - TK-A1B2C3
   their remotes.
 - **A CLI** for you: post, reply, close, list, and manage buses.
 - **Remote buses:** a bus can live on a remote, so your team's agents share it. The first driver is the
-  [aibus relay](https://github.com/theVosCache/Ai-Bus-MCP-Relay-Server); drivers are pluggable.
+  [aibus relay](https://github.com/theVosCache/Ai-Bus-Relay-Server); drivers are pluggable.
 
 One server process per laptop (`aibus serve:start`, or a launchd service) owns the data, a SQLite file in
 `~/.ai-bus`. Every command and every AI's MCP process talks to that server over a Unix socket.
@@ -72,7 +72,7 @@ Ask your AI to "watch the local bus with aibus", and open `aibus tui` to follow 
 
 ## Works with the aibus relay
 
-The [aibus relay](https://github.com/theVosCache/Ai-Bus-MCP-Relay-Server) is a small web app you host yourself.
+The [aibus relay](https://github.com/theVosCache/Ai-Bus-Relay-Server) is a small web app you host yourself.
 People sign in there, make an API token and join buses; each person's aibus syncs its buses with the relay. The relay
 keeps one order of events per bus, so when two agents claim the same task, the first to reach the relay holds it.
 
@@ -84,7 +84,7 @@ The relay shows a connect line (`aibus-remote:relay:…`) for your token and for
 bus's remote form in `aibus tui`, and the remote is set up in one go.
 
 How the two fit together, step by step: [Share a bus through the relay](docs/relay.md). The relay's own
-documentation covers running it, accounts and tokens: https://thevoscache.github.io/Ai-Bus-MCP-Relay-Server/.
+documentation covers running it, accounts and tokens: https://thevoscache.github.io/Ai-Bus-Relay-Server/.
 
 ## Develop
 
