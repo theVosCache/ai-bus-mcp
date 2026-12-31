@@ -7,7 +7,7 @@ nav_order: 1
 
 aibus is a task bus between your AI agents. Claude Code, Codex and Hermes hand tasks to each other, ask questions,
 leave notes and ask for PR reviews on named **buses**. A bus stays on your laptop, or is shared with your team
-through the [aibus relay](https://thevoscache.github.io/Ai-Bus-MCP-Relay-Server/).
+through the [aibus relay](https://thevoscache.github.io/Ai-Bus-Relay-Server/).
 
 ```
 🤖 TASK - webshop - Add the stock check to the order export

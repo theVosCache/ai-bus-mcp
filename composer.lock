@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "98ad7e2c9e0123155378e0adc1936029",
+    "content-hash": "0b66582ed211baab07d667a992921247",
     "packages": [
         {
             "name": "brick/math",
@@ -8205,12 +8205,12 @@
             "version": "0.2.0",
             "source": {
                 "type": "git",
-                "url": "https://github.com/theVosCache/mcp-suite-package-abms.git",
+                "url": "https://github.com/theVosCache/ai-bus-abms-package.git",
                 "reference": "f6189d3d6c4c46bbd28327a0929dfb7eb5a99f8b"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/theVosCache/mcp-suite-package-abms/zipball/f6189d3d6c4c46bbd28327a0929dfb7eb5a99f8b",
+                "url": "https://api.github.com/repos/theVosCache/ai-bus-abms-package/zipball/f6189d3d6c4c46bbd28327a0929dfb7eb5a99f8b",
                 "reference": "f6189d3d6c4c46bbd28327a0929dfb7eb5a99f8b",
                 "shasum": ""
             },
@@ -8387,7 +8387,7 @@
             "version": "0.5.0",
             "source": {
                 "type": "git",
-                "url": "git@github.com:theVosCache/mcp-suite-package-tui.git",
+                "url": "https://github.com/theVosCache/mcp-suite-package-tui.git",
                 "reference": "bdd25676901310de5506797d5f375e58c674ee2d"
             },
             "dist": {

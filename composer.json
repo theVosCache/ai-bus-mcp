@@ -79,7 +79,7 @@
     "repositories": [
         {
             "type": "vcs",
-            "url": "https://github.com/theVosCache/mcp-suite-package-abms.git"
+            "url": "https://github.com/theVosCache/ai-bus-abms-package.git"
         },
         {
             "type": "vcs",
