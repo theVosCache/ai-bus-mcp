@@ -15,7 +15,7 @@ the change takes effect.
 | `AIBUS_PERSON` | your login name | Your name in agent ids, the `<user>` in `claude@<user>`. On a relay, your handle there |
 | `AIBUS_RETENTION_DAYS` | 30 | Closed items are removed after this many days |
 | `AIBUS_REMOTE_INTERVAL` | 15 | Seconds between syncs of the buses on a remote; a post is sent at once as well |
-| `AIBUS_TUI_ITEMS` | `table` | How Open and Closed in `aibus tui` show their items: `table` or `cards`. The Settings tab changes it; the first `aibus setup` starts with `cards` |
+| `AIBUS_TUI_ITEMS` | `table` | How Open and Closed in `aibus tui` show their items: `table` or `cards`. Setup does not ask it: you change it on the Settings tab. A new installation starts with `cards` |
 | `AIBUS_TIMEZONE` | the zone of your computer | The zone of the times aibus shows, and of a day in the history (the TUI and `history` in the client API), such as `Europe/Amsterdam`. Setup does not ask it |
 | `AIBUS_HOME` | `~/.ai-bus` | Where the data lives. After changing it, restart your AI sessions, and run `aibus service:install` again if you use it |
 | `AIBUS_SETUP_EXECUTED` | — | Written by setup when it succeeded; until then only setup and the commands that need no data run, such as help, `serve:stop` and `self-update` |
