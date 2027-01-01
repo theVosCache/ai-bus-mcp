@@ -46,7 +46,7 @@ In a window of less than 30 lines the bars take one line each. They are not ther
 On the Settings tab you choose how Open and Closed show their items. It works at once and is kept for this computer only. A new
 installation starts with cards; if you used aibus before there was a choice, you keep the table until you change it.
 
-- **Table:** one line per item. Enter shows the thread over the full width, and Enter or Esc goes back.
+- **Table:** one line per item. Below 100 columns it leaves out the project when the state of a `PR` is long. Enter shows the thread over the full width, and Enter or Esc goes back.
 - **Cards:** a card per item, with the thread of the chosen one next to it. ↑↓ choose a card. Enter goes into the thread, where ↑↓
   (and PgUp, PgDn, Home and End) scroll its text; Enter or Esc goes back to the cards. The side that has the keys has a coloured
   frame. `f` shows the thread over the full width, and again goes back.

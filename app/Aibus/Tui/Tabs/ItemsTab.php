@@ -187,7 +187,7 @@ final class ItemsTab extends BusTab
         ], $this->rows());
         $widths = ['Bus' => 8, 'Id' => 10, 'Type' => 17, 'State' => 10, 'Project' => 14, 'From → to' => 34, $this->closed ? 'Closed' : 'Age' => 7, 'TLDR' => 0];
 
-        // How far a review is can be long. In a small window the project makes room for it, or the age and the addressee would go.
+        // How far a review is can be long. In a small window the project makes room for it, or the addressee would go.
         if ($width < self::NARROW && max([0, ...array_map(fn (array $row): int => mb_strlen($row['State']), $rows)]) > self::SHORT_STATE) {
             unset($widths['Project']);
             $rows = array_map(fn (array $row): array => array_diff_key($row, ['Project' => '']), $rows);
