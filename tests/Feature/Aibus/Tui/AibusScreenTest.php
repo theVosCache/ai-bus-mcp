@@ -115,13 +115,17 @@ it('shows the agents and what they hold, and sends a CHECK IN REQUEST', function
     expect(array_slice($types, 0, 2))->toBe(['CHECK IN', 'CHECK IN REQUEST']);
 });
 
-it('drops an answered CHECK IN REQUEST from Open, and explains that it is not closed', function () {
+it('moves an answered CHECK IN REQUEST from Open to Closed, and explains that it is not closed', function () {
     ($this->press)(KeyCode::Tab, KeyCode::Tab, 'k');
     $request = collect($this->api->handle($this->claude, 'history', [])['events'])->firstWhere('type', 'CHECK IN REQUEST');
 
     ($this->press)(KeyCode::BackTab, KeyCode::BackTab);
     $this->screen->tick();
-    expect(($this->text)())->toContain($this->task['id'])->not->toContain('CHECK IN REQUEST');
+    expect(($this->text)())->toContain($this->task['id'])->toContain('CHECK IN REQUEST 0')->not->toContain($request['id']);
+
+    ($this->press)(KeyCode::Tab);
+    expect(($this->text)())->toContain($request['id'])->toContain('CHECK IN REQUEST 1');
+    ($this->press)(KeyCode::BackTab);
 
     $this->screen->showItem('local', $request['id']);
     ($this->press)('c');
@@ -206,7 +210,7 @@ it('shows two sessions of one AI on different buses, and what waits for an agent
 });
 
 it('adds a bus, makes it the default and removes it', function () {
-    ($this->press)(KeyCode::BackTab, 'a', ...mb_str_split('second'));
+    ($this->press)(KeyCode::BackTab, KeyCode::BackTab, 'a', ...mb_str_split('second'));
     ($this->press)(KeyCode::Enter);
     expect(($this->text)())->toContain("Added bus 'second'.");
 
@@ -229,7 +233,7 @@ it('picks a bus with b', function () {
 });
 
 it('shows a refusal in the status line', function () {
-    ($this->press)(KeyCode::BackTab, 'a', ...mb_str_split('Bad Name'));
+    ($this->press)(KeyCode::BackTab, KeyCode::BackTab, 'a', ...mb_str_split('Bad Name'));
     ($this->press)(KeyCode::Enter);
 
     expect(($this->text)())->toContain('not a bus name');
@@ -341,8 +345,8 @@ it('shows the closed items on the Closed tab, next to Open, and their threads', 
     expect(($this->text)())->toContain('│ 🤖 CLOSED - webshop-api - Not needed anymore');
 });
 
-it('has the tabs in the order Open, Closed, Agents, History, Buses', function () {
-    expect(AibusScreen::TABS)->toBe(['Open', 'Closed', 'Agents', 'History', 'Buses']);
+it('has the tabs in the order Open, Closed, Agents, History, Buses, Settings', function () {
+    expect(AibusScreen::TABS)->toBe(['Open', 'Closed', 'Agents', 'History', 'Buses', 'Settings']);
 });
 
 it('keeps the bar on every line when a long line wraps', function () {
@@ -470,7 +474,7 @@ it('makes the Bus column as wide as the longest bus name', function () {
 });
 
 it('renders every tab at a fixed size, with data and empty', function () {
-    $headers = ['Open' => 'TLDR', 'Closed' => 'Nothing closed yet.', 'Agents' => 'Last sign of life', 'History' => 'Line 1', 'Buses' => 'Watching'];
+    $headers = ['Open' => 'TLDR', 'Closed' => 'Nothing closed yet.', 'Agents' => 'Last sign of life', 'History' => 'Line 1', 'Buses' => 'Watching', 'Settings' => 'Show items as'];
     foreach ($headers as $tab => $shown) {
         expect($this->screen->viewer->activeTab()->title())->toBe($tab)
             ->and(renderWidget($this->screen->build(), 110, 30))->toContain($shown);
@@ -479,7 +483,7 @@ it('renders every tab at a fixed size, with data and empty', function () {
 
     useBusDatabase();
     $empty = new AibusScreen(new ApiBackend(InProcessApi::restarted()));
-    $texts = ['Nothing open.', 'Nothing closed yet.', 'No agent watches a bus.', 'Nothing happened yet.', 'local'];
+    $texts = ['Nothing open.', 'Nothing closed yet.', 'No agent watches a bus.', 'Nothing happened yet.', 'local', 'Show items as'];
     foreach ($texts as $text) {
         expect(renderWidget($empty->build(), 110, 30))->toContain($text);
         $empty->handle(CodedKeyEvent::new(KeyCode::Tab));

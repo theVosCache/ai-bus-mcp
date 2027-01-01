@@ -162,10 +162,15 @@ app/Aibus/
 
 ## TUI (phase 4, on the TUI package since 2026-12-19)
 - `aibus tui` is `App\Aibus\Tui\AibusScreen`: the package's `TabbedViewer` (title: the bus shown; right: when it last
-  synced) with one `Tab` per tab in `Tui/Tabs`: `ItemsTab` (Open and Closed), `AgentsTab`, `HistoryTab`, `BusesTab`, on
+  synced) with one `Tab` per tab in `Tui/Tabs`: `ItemsTab` (Open and Closed), `AgentsTab`, `HistoryTab`, `BusesTab`, `SettingsTab`, on
   the base `BusTab` (shared keys b, R, S, q, Ctrl+C/D; a yes/no question; a one-line input; a view inside the tab
   that takes Esc). `BusData` loads everything from the service on every event it pushes. It is a client of the API
   only (`App\Aibus\Tui\Backend`, `ServerBackend`). Esc twice quits (the package's rule), as `q` does.
+- The bars (`BusData::busBar()`, `typeBar()`) are drawn by the tab itself, with the package's `Bar::stack()`. Open and Closed show a table or cards
+  (`ItemCard` on the package's `CardList`, the chosen item's thread next to them). `TuiSettings` keeps that choice in the `.env`
+  (`AIBUS_TUI_ITEMS`); nothing saved is the table, and only a first `aibus setup` saves the cards. Keep both styles working and tested.
+- Keys can come several at a time before a draw, so what a key acts on comes from the selected row (`followChosen()`), never from what
+  was drawn last.
 - A thread is a `ThreadView` on the package's `ScrollablePreview`. Enter on the Buses tab opens `BusView`: the bus,
   its watchers and its remote; its remote settings form is built from the driver's settings (`remote.drivers`), so
   every driver works there; secrets are typed hidden. The form is aibus's own (`RemoteForm`, on the package's

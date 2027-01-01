@@ -9,6 +9,7 @@ use App\Aibus\Tui\Tabs\BusesTab;
 use App\Aibus\Tui\Tabs\BusTab;
 use App\Aibus\Tui\Tabs\HistoryTab;
 use App\Aibus\Tui\Tabs\ItemsTab;
+use App\Aibus\Tui\Tabs\SettingsTab;
 use PhpTui\Tui\Widget\Widget;
 use TheVosCache\McpSuite\Tui\StatusMessage;
 use TheVosCache\McpSuite\Tui\TabbedViewer;
@@ -16,13 +17,13 @@ use TheVosCache\McpSuite\Tui\TickResult;
 use TheVosCache\McpSuite\Tui\TimingLog;
 
 /**
- * `aibus tui` on the TUI package: a TabbedViewer with the tabs Open, Closed, Agents, History and Buses. The title is
+ * `aibus tui` on the TUI package: a TabbedViewer with the tabs Open, Closed, Agents, History, Buses and Settings. The title is
  * the bus shown, right of the tab bar is when it last synced with the service. It redraws when the service reports a
  * change; it never polls. The user acts as user@<person>.
  */
 final class AibusScreen
 {
-    public const array TABS = ['Open', 'Closed', 'Agents', 'History', 'Buses'];
+    public const array TABS = ['Open', 'Closed', 'Agents', 'History', 'Buses', 'Settings'];
 
     public readonly BusData $data;
 
@@ -46,6 +47,7 @@ final class AibusScreen
                 new AgentsTab($this->data, $quit),
                 new HistoryTab($this->data, $quit),
                 new BusesTab($this->data, $quit),
+                new SettingsTab($this->data, $quit),
             ],
             $status,
             $timing,

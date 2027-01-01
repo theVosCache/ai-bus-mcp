@@ -38,6 +38,11 @@ return [
     'retention_days' => (int) env('AIBUS_RETENTION_DAYS', 30),
 
     /*
+     * How Open and Closed in `aibus tui` show their items: table or cards (the Settings tab). Without a choice the table.
+     */
+    'tui_items' => env('AIBUS_TUI_ITEMS') === 'cards' ? 'cards' : 'table',
+
+    /*
      * The user's own home folder, where the AIs keep their settings and skills.
      */
     'user_home' => $home ?: storage_path(),

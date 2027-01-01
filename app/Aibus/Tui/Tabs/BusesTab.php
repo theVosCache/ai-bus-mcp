@@ -25,6 +25,17 @@ final class BusesTab extends BusTab
         return $this->data->buses;
     }
 
+    protected function rowKey(array $row): string
+    {
+        return (string) $row['name'];
+    }
+
+    /** This tab lists the buses itself. */
+    protected function bars(): array
+    {
+        return [];
+    }
+
     protected function body(): Widget
     {
         $rows = array_map(fn (array $bus) => [

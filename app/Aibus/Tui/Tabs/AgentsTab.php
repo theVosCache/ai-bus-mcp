@@ -25,6 +25,16 @@ final class AgentsTab extends BusTab
         return $this->data->agents;
     }
 
+    protected function rowKey(array $row): string
+    {
+        return "{$row['agent']} {$row['bus']}";
+    }
+
+    protected function arrowsChangeBus(): bool
+    {
+        return true;
+    }
+
     protected function body(): Widget
     {
         $rows = array_map(fn (array $agent) => [

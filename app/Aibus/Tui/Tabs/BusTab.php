@@ -18,19 +18,26 @@ use PhpTui\Tui\Extension\Core\Widget\TableWidget;
 use PhpTui\Tui\Layout\Constraint;
 use PhpTui\Tui\Text\Line;
 use PhpTui\Tui\Widget\Widget;
+use TheVosCache\McpSuite\Tui\Bar;
 use TheVosCache\McpSuite\Tui\Tab;
 use TheVosCache\McpSuite\Tui\TakesEscape;
 use TheVosCache\McpSuite\Tui\Theme;
 use TheVosCache\McpSuite\Tui\TickResult;
 
 /**
- * What every tab of `aibus tui` shares: a table of rows to select, the keys of every tab (b: next bus, R: resync,
- * S: restart the server, q, Ctrl+C or Ctrl+D: quit), a view inside the tab (a thread, a bus) that Esc closes, a
+ * What every tab of `aibus tui` shares: a bar with the buses, a table of rows to select, the keys of every tab (b and B: next
+ * and previous bus, R: resync, S: restart the server, q, Ctrl+C or Ctrl+D: quit), a view inside the tab (a thread, a bus) that Esc closes, a
  * yes/no question and a one-line input. The tab itself gives its rows, its table and its own keys.
  */
 abstract class BusTab implements Tab, TakesEscape
 {
+    /** From this height (a window of 30 lines) the bars have a frame. */
+    private const int FRAMED_BARS_FROM = 24;
+
     protected int $selected = 0;
+
+    /** What the selected row is, so that it stays selected when the rows change; null where only its place counts. */
+    private ?string $selectedKey = null;
 
     protected ?ThreadView $thread = null;
 
@@ -60,8 +67,43 @@ abstract class BusTab implements Tab, TakesEscape
 
     abstract protected function body(): Widget;
 
-    /** The keys of this tab, after the shared ones, for the status line. */
+    /** The keys of this tab, before the shared ones, for the status line. */
     abstract protected function keys(): string;
+
+    /**
+     * What a row is, when it must stay selected while rows come and go around it.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    protected function rowKey(array $row): ?string
+    {
+        return null;
+    }
+
+    /** Another row is selected now, not by the user: the selected one is gone, or the list shows something else. */
+    protected function lostChosen(): void {}
+
+    /** Whether ↑ and ↓ select a row now. */
+    protected function keepsListKeys(): bool
+    {
+        return true;
+    }
+
+    /** Whether ← and → go to the previous and next bus here; a tab can need them itself. */
+    protected function arrowsChangeBus(): bool
+    {
+        return false;
+    }
+
+    /**
+     * The bars above this tab; not shown while a thread or a bus fills it.
+     *
+     * @return list<Bar>
+     */
+    protected function bars(): array
+    {
+        return [$this->data->busBar()];
+    }
 
     /**
      * A key of this tab on its list (the selected row, or null when the list is empty).
@@ -69,6 +111,12 @@ abstract class BusTab implements Tab, TakesEscape
      * @param  array<string, mixed>|null  $row
      */
     protected function key(?string $char, ?KeyCode $code, ?array $row): void {}
+
+    /** The keys of threadKey(), for the status line. */
+    protected function threadKeys(): string
+    {
+        return 'c: close   m: merged   r: reply (FYI)';
+    }
 
     /**
      * A key while a thread is shown (besides Esc, the scroll keys and R).
@@ -113,7 +161,7 @@ abstract class BusTab implements Tab, TakesEscape
         } elseif ($this->confirm !== null) {
             $this->handleConfirm($this->confirm, $char, $code);
         } elseif ($this->thread instanceof ThreadView) {
-            if ($code === KeyCode::Esc || $char === 'q') {
+            if ($code === KeyCode::Esc || $code === KeyCode::Enter || $char === 'q' || $char === 'f') {
                 $this->thread = null;
             } elseif ($this->thread->scroll($event)) {
                 // Scrolled.
@@ -130,8 +178,8 @@ abstract class BusTab implements Tab, TakesEscape
 
     public function build(): Widget
     {
-        $this->selected = max(0, min($this->selected, count($this->rows()) - 1));
-        $body = $this->busView?->widget() ?? $this->thread?->widget() ?? $this->body();
+        $this->followChosen();
+        $body = $this->busView?->widget() ?? $this->thread?->widget() ?? Bar::stack($this->body(), self::FRAMED_BARS_FROM, ...$this->bars());
 
         if ($this->confirm !== null) {
             $body = Theme::overlay($body, 'Confirm', $this->confirm['question']."\n\ny: yes   n: no");
@@ -150,7 +198,7 @@ abstract class BusTab implements Tab, TakesEscape
 
     public function takesEscape(): bool
     {
-        return $this->isEditing() || $this->thread instanceof ThreadView || $this->busView instanceof BusView;
+        return $this->isBusy();
     }
 
     public function hint(): string
@@ -159,10 +207,10 @@ abstract class BusTab implements Tab, TakesEscape
             return $this->busView->hint();
         }
         if ($this->thread instanceof ThreadView) {
-            return 'Esc: back   ↑↓ PgUp PgDn Home End: scroll   c: close   m: merged   r: reply (FYI)   R: resync';
+            return 'Enter or Esc: back   ↑↓ PgUp PgDn Home End: scroll   '.$this->threadKeys().'   R: resync';
         }
 
-        return 'Tab: next tab   b: bus   ↑↓: select   R: resync   S: restart server   q: quit   '.$this->keys();
+        return rtrim($this->keys()).'   b/B: bus   Tab: next tab   ↑↓: select   R: resync   S: restart server   q: quit';
     }
 
     public function tick(): TickResult
@@ -185,6 +233,37 @@ abstract class BusTab implements Tab, TakesEscape
     {
         $item = $this->data->item($bus, $id);
         $this->thread = $item !== null ? new ThreadView($item) : null;
+    }
+
+    /**
+     * Whether something has the keys before the list: a thread or a bus that fills the tab, a question or an input.
+     */
+    protected function isBusy(): bool
+    {
+        return $this->isEditing() || $this->thread instanceof ThreadView || $this->busView instanceof BusView;
+    }
+
+    /**
+     * Selects the same row again after the rows changed. When it is gone, its place stays selected.
+     */
+    protected function followChosen(): void
+    {
+        $rows = $this->rows();
+        if ($this->selectedKey !== null && ($rows === [] || $this->rowKey($rows[$this->selected] ?? $rows[0]) !== $this->selectedKey || ! isset($rows[$this->selected]))) {
+            $at = array_search($this->selectedKey, array_map($this->rowKey(...), $rows), true);
+            if ($at !== false) {
+                $this->selected = (int) $at;
+            } else {
+                $this->lostChosen();
+            }
+        }
+        $this->choose($this->selected, $rows);
+    }
+
+    protected function chooseFirst(): void
+    {
+        $this->lostChosen();
+        $this->choose(0, $this->rows());
     }
 
     /**
@@ -270,16 +349,35 @@ abstract class BusTab implements Tab, TakesEscape
 
     private function handleList(?string $char, ?KeyCode $code): void
     {
+        $this->followChosen();
         $rows = $this->rows();
         match (true) {
-            $code === KeyCode::Down => $this->selected = min(count($rows) - 1, $this->selected + 1),
-            $code === KeyCode::Up => $this->selected = max(0, $this->selected - 1),
+            $code === KeyCode::Down && $this->keepsListKeys() => $this->choose($this->selected + 1, $rows),
+            $code === KeyCode::Up && $this->keepsListKeys() => $this->choose($this->selected - 1, $rows),
             $char === 'q' => ($this->quit)(),
-            $char === 'b' => $this->data->nextBus(),
+            $char === 'b' => $this->changeBus(1),
+            $char === 'B' => $this->changeBus(-1),
+            $code === KeyCode::Right && $this->arrowsChangeBus() => $this->changeBus(1),
+            $code === KeyCode::Left && $this->arrowsChangeBus() => $this->changeBus(-1),
             $char === 'R' => $this->data->resync(),
             $char === 'S' => $this->ask('restart', "Restart the aibus server?\nAgents reconnect by themselves; a running `aibus wait` may stop once and needs to be started again."),
-            default => $this->key($char, $code, $this->rows()[$this->selected] ?? null),
+            default => $this->key($char, $code, $rows[$this->selected] ?? null),
         };
+    }
+
+    private function changeBus(int $step): void
+    {
+        $this->data->nextBus($step);
+        $this->chooseFirst();
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $rows
+     */
+    private function choose(int $index, array $rows): void
+    {
+        $this->selected = max(0, min($index, count($rows) - 1));
+        $this->selectedKey = isset($rows[$this->selected]) ? $this->rowKey($rows[$this->selected]) : null;
     }
 
     /**

@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Date;
 use RuntimeException;
 use TheVosCache\McpSuite\Common\Time\LocalTime;
+use TheVosCache\McpSuite\Tui\Bar;
 use TheVosCache\McpSuite\Tui\StatusMessage;
 use Throwable;
 
@@ -24,8 +25,14 @@ final class BusData
     /** The states of an item that is finished (the message standard). */
     private const array FINISHED = ['done', 'cancelled', 'closed', 'merged'];
 
+    /** The types that open a thread, as the type bar has them. */
+    public const array TYPES = ['TASK', 'PR', 'ASK', 'FYI', 'CHECK IN REQUEST'];
+
     /** The bus shown, or null for all buses. */
     public ?string $bus = null;
+
+    /** The type of item Open and Closed show, or null for all types. */
+    public ?string $type = null;
 
     /** The day the History tab shows: 0 is today, 1 yesterday, and so on. */
     public int $daysBack = 0;
@@ -108,7 +115,7 @@ final class BusData
             }
             foreach ($names as $name) {
                 foreach ($this->backend->call('message.list', ['bus' => $name, 'all' => true])['items'] as $item) {
-                    if (in_array($item['state'], self::FINISHED, true)) {
+                    if (self::isFinished($item)) {
                         $closed[] = $item;
                     }
                 }
@@ -170,14 +177,61 @@ final class BusData
     }
 
     /**
-     * All buses → each bus → all buses.
+     * All buses → each bus → all buses; with -1 the other way round.
      */
-    public function nextBus(): void
+    public function nextBus(int $step = 1): void
     {
-        $names = [null, ...array_column($this->buses, 'name')];
-        $index = array_search($this->bus, $names, true);
-        $this->bus = $names[((int) $index + 1) % count($names)];
+        $this->bus = self::next([null, ...array_column($this->buses, 'name')], $this->bus, $step);
         $this->refresh();
+    }
+
+    /**
+     * All types → each type → all types; with -1 the other way round.
+     */
+    public function nextType(int $step = 1): void
+    {
+        $this->type = self::next([null, ...self::TYPES], $this->type, $step);
+    }
+
+    /**
+     * The items of the chosen type.
+     *
+     * @param  list<array<string, mixed>>  $items
+     * @return list<array<string, mixed>>
+     */
+    public function ofType(array $items): array
+    {
+        return $this->type === null ? $items : array_values(array_filter($items, fn (array $item): bool => $item['type'] === $this->type));
+    }
+
+    /**
+     * All buses and each bus with its number of open items (without it from a server that does not say it yet).
+     */
+    public function busBar(): Bar
+    {
+        $names = array_column($this->buses, 'name');
+        $open = array_column($this->buses, 'open', 'name');
+        $label = fn (string $name, ?int $count): string => $count === null ? $name : "{$name} ({$count})";
+
+        return new Bar('Bus', [
+            $label('All buses', count($open) === count($names) ? (int) array_sum($open) : null),
+            ...array_map(fn (string $name): string => $label($name, $open[$name] ?? null), $names),
+        ], (int) array_search($this->bus, [null, ...$names], true));
+    }
+
+    /**
+     * All types and each type, with how many of these items there are of it.
+     *
+     * @param  list<array<string, mixed>>  $items
+     */
+    public function typeBar(array $items): Bar
+    {
+        $counts = array_count_values(array_column($items, 'type'));
+
+        return new Bar('Type', [
+            'All '.count($items),
+            ...array_map(fn (string $type): string => $type.' '.($counts[$type] ?? 0), self::TYPES),
+        ], (int) array_search($this->type, [null, ...self::TYPES], true));
     }
 
     /**
@@ -334,6 +388,27 @@ final class BusData
         }
 
         return $rows;
+    }
+
+    /**
+     * Whether nothing is left to do about an item. An answered CHECK IN REQUEST is over; an answered ASK still waits for its
+     * poster.
+     *
+     * @param  array<string, mixed>  $item
+     */
+    private static function isFinished(array $item): bool
+    {
+        return in_array($item['state'], self::FINISHED, true) || ($item['type'] === 'CHECK IN REQUEST' && $item['state'] === 'answered');
+    }
+
+    /**
+     * @param  non-empty-list<string|null>  $choices
+     */
+    private static function next(array $choices, ?string $current, int $step): ?string
+    {
+        $count = count($choices);
+
+        return $choices[((int) array_search($current, $choices, true) + $step + $count) % $count];
     }
 
     private function stateOrder(string $state): int

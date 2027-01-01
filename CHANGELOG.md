@@ -6,6 +6,25 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 
 ## [Unreleased]
 
+## [0.9.0] - 2027-01-01
+
+### Added
+
+- **A bar with your buses in `aibus tui`** (BUS-7), each with its number of open items. `b` and `B` go to the next and previous one, and so
+  do → and ← on Open, Closed and Agents.
+- **Cards on Open and Closed** (BUS-8), with the thread of the chosen item next to them. Enter goes into the thread to scroll it and back again;
+  `f` shows it over the full width.
+- **A bar with the types** on Open and Closed (BUS-8), with how many items there are of each. `t` and `T` show one type.
+- **A Settings tab** (BUS-9) to choose between the table and the cards. You keep the table until you choose the cards; a new installation starts
+  with cards.
+- The client API gives the number of `open` items of each bus (`status`, `bus.list`), and so does `bus_buses` for agents.
+
+### Changed
+
+- The selected row stays the same item when others come or go, so `c` or `r` is never about another one.
+- Enter also closes an open thread, as Esc does.
+- An answered `CHECK IN REQUEST` shows on Closed. It was on neither tab.
+
 ### Fixed
 
 - **The links to the relay work again.** Its repository and documentation moved to `Ai-Bus-Relay-Server`; the README and the docs pointed at
@@ -228,7 +247,8 @@ The first release.
 - **Documentation**: a README and a docs site at https://thevoscache.github.io/ai-bus-mcp/.
 - **Releases**: a tag on master builds the PHAR and publishes it as a GitHub release.
 
-[Unreleased]: https://github.com/theVosCache/ai-bus-mcp/compare/0.8.0...HEAD
+[Unreleased]: https://github.com/theVosCache/ai-bus-mcp/compare/0.9.0...HEAD
+[0.9.0]: https://github.com/theVosCache/ai-bus-mcp/compare/0.8.0...0.9.0
 [0.8.0]: https://github.com/theVosCache/ai-bus-mcp/compare/0.7.0...0.8.0
 [0.7.0]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.3...0.7.0
 [0.6.3]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.2...0.6.3

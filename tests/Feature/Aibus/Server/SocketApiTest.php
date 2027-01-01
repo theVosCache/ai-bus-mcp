@@ -76,6 +76,13 @@ it('answers every method through the socket', function () {
         ->and(array_column($claude->call('session.list')['sessions'], 'id'))->toContain($chat['session'])
         ->and($claude->call('session.resume', ['sessions' => []]))->toBe(['sessions' => []]);
 
+    $open = fn (): array => array_column($user->call('status')['buses'], 'open', 'name');
+    expect($open())->toBe(['local' => 0]);
+    $fyi = $claude->call('message.post', ['type' => 'FYI', 'project' => 'webshop-api', 'tldr' => 'To count', 'body' => 'Text.'])['id'];
+    expect($open())->toBe(['local' => 1])->and(array_column($user->call('bus.list')['buses'], 'open', 'name'))->toBe(['local' => 1]);
+    $user->call('message.close', ['id' => $fyi, 'tldr' => 'Read it']);
+    expect($open())->toBe(['local' => 0]);
+
     $watch = $codex->call('watch', ['bus' => 'local']);
     expect($watch)->toMatchArray(['bus' => 'local', 'joined' => true]);
     $task = $claude->call('message.post', ['type' => 'TASK', 'project' => 'webshop-api', 'tldr' => 'Add a health check', 'body' => 'Do it.', 'to' => 'codex@matthijs']);
