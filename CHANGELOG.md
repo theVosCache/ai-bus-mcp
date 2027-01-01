@@ -6,6 +6,8 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 
 ## [Unreleased]
 
+## [0.9.0] - 2027-01-01
+
 ### Added
 
 - **A bar with your buses in `aibus tui`** (BUS-7), each with its number of open items. `b` and `B` go to the next and previous one, and so
@@ -245,7 +247,8 @@ The first release.
 - **Documentation**: a README and a docs site at https://thevoscache.github.io/ai-bus-mcp/.
 - **Releases**: a tag on master builds the PHAR and publishes it as a GitHub release.
 
-[Unreleased]: https://github.com/theVosCache/ai-bus-mcp/compare/0.8.0...HEAD
+[Unreleased]: https://github.com/theVosCache/ai-bus-mcp/compare/0.9.0...HEAD
+[0.9.0]: https://github.com/theVosCache/ai-bus-mcp/compare/0.8.0...0.9.0
 [0.8.0]: https://github.com/theVosCache/ai-bus-mcp/compare/0.7.0...0.8.0
 [0.7.0]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.3...0.7.0
 [0.6.3]: https://github.com/theVosCache/ai-bus-mcp/compare/0.6.2...0.6.3
