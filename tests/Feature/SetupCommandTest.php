@@ -32,7 +32,7 @@ it('creates the home folder, asks the settings, saves them and starts the server
         ->expectsOutputToContain('aibus skill:install')
         ->assertExitCode(0);
 
-    expect(file_get_contents($this->env))->toBe("# my notes\nAIBUS_RATE_PER_HOUR=10\nAIBUS_PERSON=matthijs\nOTHER=kept\nAIBUS_RETENTION_DAYS=14\nAIBUS_REMOTE_INTERVAL=20\nAIBUS_SETUP_EXECUTED=true\n")
+    expect(file_get_contents($this->env))->toBe("# my notes\nAIBUS_RATE_PER_HOUR=10\nAIBUS_PERSON=matthijs\nOTHER=kept\nAIBUS_RETENTION_DAYS=14\nAIBUS_REMOTE_INTERVAL=20\nAIBUS_TUI_ITEMS=cards\nAIBUS_SETUP_EXECUTED=true\n")
         ->and(substr(sprintf('%o', fileperms($this->env)), -4))->toBe('0600')
         ->and(substr(sprintf('%o', fileperms($this->home)), -4))->toBe('0700')
         ->and(serverClient()->call('status')['schema'])->toBe(4);
@@ -55,6 +55,18 @@ it('takes the settings as options and restarts a running server', function () {
         ->expectsConfirmation('The aibus server runs with the old settings. Restart it now? Agents reconnect by themselves.', 'no')
         ->expectsOutputToContain('keeps the old settings')
         ->assertExitCode(0);
+});
+
+it('starts with cards in the TUI for who is new, and leaves the table for who already has a bus', function () {
+    $this->artisan('setup --no-interaction')->assertExitCode(0);
+    expect(file_get_contents($this->env))->toContain("AIBUS_TUI_ITEMS=cards\n");
+
+    // The same data, set up by an aibus that did not have the choice.
+    file_put_contents($this->env, "AIBUS_PERSON=anna\nAIBUS_SETUP_EXECUTED=true\n");
+    $this->artisan('setup --person=anna --retention-days=30 --remote-interval=15')
+        ->expectsConfirmation('The aibus server runs with the old settings. Restart it now? Agents reconnect by themselves.', 'yes')
+        ->assertExitCode(0);
+    expect(file_get_contents($this->env))->not->toContain('AIBUS_TUI_ITEMS');
 });
 
 it('keeps settings it does not ask when run again', function () {

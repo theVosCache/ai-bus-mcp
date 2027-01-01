@@ -49,7 +49,8 @@ function useTemporaryHome(): string
     $home = sys_get_temp_dir().DIRECTORY_SEPARATOR.'aibus-test-'.bin2hex(random_bytes(4));
     mkdir($home, 0700, true);
 
-    config(['aibus.home' => $home]);
+    // Not what the .env of this checkout has: that is how its user likes the screen.
+    config(['aibus.home' => $home, 'aibus.tui_items' => 'table']);
 
     test()->temporaryHome = $home;
 

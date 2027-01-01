@@ -260,6 +260,16 @@ final class BusStore
     }
 
     /**
+     * How many items each bus has that are not finished, as list() without filters gives them; a bus without any is left out.
+     *
+     * @return array<string, int>
+     */
+    public function openCounts(): array
+    {
+        return $this->db()->table('items')->whereNull('finished_at')->groupBy('bus')->selectRaw('bus, count(*) as open')->pluck('open', 'bus')->map(fn ($count): int => (int) $count)->all();
+    }
+
+    /**
      * What is there for an agent on a bus: open items for it or for anyone (not its own), and its own items or the
      * tasks and review places it holds when someone else wrote in them since its seen mark. New ones first. A PR on
      * version 2 is there for an agent while it needs reviewers, or when the agent holds a place.

@@ -207,9 +207,11 @@ final class BusState
     public function busList(?array $watchers = null): array
     {
         $watchers ??= $this->watchers();
+        $open = $this->store->openCounts();
 
         return array_map(fn (array $bus) => [
             ...$bus,
+            'open' => $open[$bus['name']] ?? 0,
             'watching' => array_column(array_filter($watchers, fn ($w) => $w['bus'] === $bus['name']), 'agent'),
             ...($bus['remote'] !== null ? ['sync' => $this->remoteSync->state($bus['name'])] : []),
         ], $this->buses->all());

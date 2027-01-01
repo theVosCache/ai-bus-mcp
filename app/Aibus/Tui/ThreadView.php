@@ -15,6 +15,7 @@ use PhpTui\Tui\Text\Span;
 use PhpTui\Tui\Widget\Widget;
 use TheVosCache\McpSuite\Common\Time\LocalTime;
 use TheVosCache\McpSuite\Tui\ScrollablePreview;
+use TheVosCache\McpSuite\Tui\TextFit;
 use TheVosCache\McpSuite\Tui\Theme;
 
 /**
@@ -58,7 +59,10 @@ final class ThreadView
         return in_array($event->code, [KeyCode::Up, KeyCode::Down, KeyCode::PageUp, KeyCode::PageDown, KeyCode::Home, KeyCode::End], true);
     }
 
-    public function widget(): Widget
+    /**
+     * @param  bool  $focused  the keys go to this thread, next to something else
+     */
+    public function widget(bool $focused = false): Widget
     {
         $item = $this->item;
 
@@ -67,6 +71,7 @@ final class ThreadView
             "{$item['bus']}/{$item['id']}",
             md5((string) json_encode($item)),
             fn (int $width): array => $this->lines($width),
+            $focused,
         );
     }
 
@@ -77,8 +82,11 @@ final class ThreadView
     {
         $item = $this->item;
         $width = max(20, $width);
+        $top = "{$item['bus']}/{$item['id']}  {$item['type']}  {$item['state']}".($item['holder'] ? "  · held by {$item['holder']}" : '')
+            .(isset($item['reviewers']) ? '  · reviewers '.count($item['places'])."/{$item['reviewers']}".($item['places'] !== [] ? ': '.implode(', ', $item['places']) : '') : '');
+        // Every line is made to fit here: the preview counts them to know where the thread ends.
         $lines = [
-            Line::fromSpans(Span::styled("{$item['bus']}/{$item['id']}  {$item['type']}  {$item['state']}".($item['holder'] ? "  · held by {$item['holder']}" : '').(isset($item['reviewers']) ? '  · reviewers '.count($item['places'])."/{$item['reviewers']}".($item['places'] !== [] ? ': '.implode(', ', $item['places']) : '') : ''), Theme::accent()->addModifier(Modifier::BOLD))),
+            ...self::styled($top, $width, Theme::accent()->addModifier(Modifier::BOLD)),
             Line::fromString(' '),
         ];
 
@@ -87,18 +95,23 @@ final class ThreadView
             $colour = self::colourOf((string) $event['writer']);
             $when = LocalTime::format(Date::parse($event['created_at']), 'Y-m-d H:i');
 
-            $lines[] = Line::fromSpans(
+            $room = $width - mb_strlen($indent);
+
+            $lines[] = TextFit::sides([
                 Span::fromString($indent),
                 Span::styled((string) $event['writer'], Style::default()->fg($colour)->addModifier(Modifier::BOLD)),
                 Span::styled("  {$when}  #{$event['event']}", Theme::muted()),
-                ...match (($event['problems'] ?? []) !== [] ? 'problems' : ($event['remote'] ?? null)) {
-                    'problems' => [Span::styled('  does not follow the standard, does not count: '.implode(' ', $event['problems']), Style::default()->fg(AnsiColor::Red))],
-                    'pending' => [Span::styled('  waiting to be sent', Style::default()->fg(AnsiColor::Yellow))],
-                    'refused' => [Span::styled('  refused by the remote: '.implode(' ', $event['remote_problems'] ?? []), Style::default()->fg(AnsiColor::Red))],
-                    default => [],
-                },
-            );
-            foreach (self::wrap((string) $event['text'], $width - mb_strlen($indent) - 2) as $textLine) {
+            ], [], $width);
+            [$note, $noteColour] = match (($event['problems'] ?? []) !== [] ? 'problems' : ($event['remote'] ?? null)) {
+                'problems' => ['does not follow the standard, does not count: '.implode(' ', $event['problems']), AnsiColor::Red],
+                'pending' => ['waiting to be sent', AnsiColor::Yellow],
+                'refused' => ['refused by the remote: '.implode(' ', $event['remote_problems'] ?? []), AnsiColor::Red],
+                default => [null, AnsiColor::Red],
+            };
+            if ($note !== null) {
+                array_push($lines, ...self::styled($note, $room, Style::default()->fg($noteColour), $indent));
+            }
+            foreach (TextFit::wrap((string) $event['text'], $room - 2) as $textLine) {
                 $lines[] = Line::fromSpans(Span::fromString($indent), Span::styled('│ ', Style::default()->fg($colour)), Span::fromString($textLine));
             }
             $lines[] = Line::fromString(' ');
@@ -108,41 +121,11 @@ final class ThreadView
     }
 
     /**
-     * Splits text into lines of at most $width characters, on words where it can.
-     *
-     * @return list<string>
+     * @return list<Line>
      */
-    private static function wrap(string $text, int $width): array
+    private static function styled(string $text, int $width, Style $style, string $indent = ''): array
     {
-        $width = max(10, $width);
-        $wrapped = [];
-        foreach (explode("\n", $text) as $line) {
-            if (mb_strlen($line) <= $width) {
-                $wrapped[] = $line;
-
-                continue;
-            }
-            $current = '';
-            foreach (preg_split('/(\s+)/u', $line, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [] as $word) {
-                while (mb_strlen($word) > $width) {
-                    if ($current !== '') {
-                        $wrapped[] = rtrim($current);
-                        $current = '';
-                    }
-                    $wrapped[] = mb_substr($word, 0, $width);
-                    $word = mb_substr($word, $width);
-                }
-                if (mb_strlen($current.$word) > $width) {
-                    $wrapped[] = rtrim($current);
-                    $current = ltrim($word);
-                } else {
-                    $current .= $word;
-                }
-            }
-            $wrapped[] = rtrim($current);
-        }
-
-        return $wrapped;
+        return array_map(fn (string $line): Line => Line::fromSpans(Span::fromString($indent), Span::styled($line, $style)), TextFit::wrap($text, $width));
     }
 
     /**

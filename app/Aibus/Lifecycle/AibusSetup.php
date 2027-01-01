@@ -8,6 +8,7 @@ use App\Aibus\Bus\BusException;
 use App\Aibus\Bus\Storage\Database;
 use App\Aibus\Client\BusClient;
 use App\Aibus\Server\AibusService;
+use App\Aibus\Tui\TuiSettings;
 use Illuminate\Console\Command;
 use Illuminate\Support\Sleep;
 use RuntimeException;
@@ -47,6 +48,9 @@ final class AibusSetup implements SetupDefinition
         if (is_string($exported) && $exported !== '' && strtolower($exported) !== $saved) {
             $command->warn("AIBUS_PERSON is also set in your shell ({$exported}); that one wins until you remove it.");
         }
+
+        // Before the server makes the database: that is how it knows who starts with aibus now.
+        TuiSettings::startWithCards();
 
         if (! $this->prepareServer($command)) {
             return false;
