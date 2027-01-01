@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "666312561d1415d7f369823420e29bdb",
+    "content-hash": "96861c94a7f73bb57e494d61ced9a6bc",
     "packages": [
         {
             "name": "brick/math",
@@ -8195,16 +8195,16 @@
         },
         {
             "name": "thevoscache/mcp-suite-abms",
-            "version": "0.2.0",
+            "version": "0.3.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/theVosCache/ai-bus-abms-package.git",
-                "reference": "f6189d3d6c4c46bbd28327a0929dfb7eb5a99f8b"
+                "reference": "7cbc73731b4744b2f292fee6a3cd6273129d17ea"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/theVosCache/ai-bus-abms-package/zipball/f6189d3d6c4c46bbd28327a0929dfb7eb5a99f8b",
-                "reference": "f6189d3d6c4c46bbd28327a0929dfb7eb5a99f8b",
+                "url": "https://api.github.com/repos/theVosCache/ai-bus-abms-package/zipball/7cbc73731b4744b2f292fee6a3cd6273129d17ea",
+                "reference": "7cbc73731b4744b2f292fee6a3cd6273129d17ea",
                 "shasum": ""
             },
             "require": {
@@ -8251,14 +8251,14 @@
                 ]
             },
             "license": [
-                "proprietary"
+                "MIT"
             ],
             "description": "The AI Bus Messaging Standard (ABMS) as code: reading, writing and checking the messages of an aibus bus, in every version.",
             "support": {
-                "source": "https://github.com/theVosCache/mcp-suite-package-abms/tree/0.2.0",
-                "issues": "https://github.com/theVosCache/mcp-suite-package-abms/issues"
+                "source": "https://github.com/theVosCache/ai-bus-abms-package/tree/0.3.0",
+                "issues": "https://github.com/theVosCache/ai-bus-abms-package/issues"
             },
-            "time": "2026-12-22T15:34:06+00:00"
+            "time": "2027-01-01T16:13:37+00:00"
         },
         {
             "name": "thevoscache/mcp-suite-common",
