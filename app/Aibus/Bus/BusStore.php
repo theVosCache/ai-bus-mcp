@@ -26,6 +26,8 @@ use TheVosCache\McpSuite\Abms\MessageType;
 use TheVosCache\McpSuite\Abms\ParsedMessage;
 use TheVosCache\McpSuite\Abms\Ref;
 use TheVosCache\McpSuite\Abms\RefKind;
+use TheVosCache\McpSuite\Abms\Review;
+use TheVosCache\McpSuite\Abms\ReviewStatus;
 use TheVosCache\McpSuite\Abms\Thread;
 use TheVosCache\McpSuite\Abms\V1\MessageFormat as MessageFormatV1;
 use TheVosCache\McpSuite\Abms\V1\TypeRules as TypeRulesV1;
@@ -779,6 +781,26 @@ final class BusStore
     }
 
     /**
+     * Works out again how far the review of every open PR is, when the service starts: for those from before aibus kept it, and
+     * for those an older aibus changed since. Nothing happened in these items, so they keep the time they were updated.
+     */
+    public function fillReviews(): void
+    {
+        $items = $this->db()->table('items')->where('type', MessageType::Pr->value)->whereNull('finished_at')->get(['bus', 'id', 'review', 'approvals']);
+        foreach ($items as $item) {
+            $events = $this->threadEvents((string) $item->bus, (string) $item->id)->get();
+            [$thread] = $this->buses->standard((string) $item->bus) === Version::V1 ? $this->replayV1($events) : $this->replay($events);
+            if ($thread === null) {
+                continue;
+            }
+            ['review' => $review, 'approvals' => $approvals] = self::reviewOf($thread);
+            if ($review !== $item->review || $approvals !== $item->approvals) {
+                $this->db()->table('items')->where('bus', $item->bus)->where('id', $item->id)->update(['review' => $review, 'approvals' => $approvals]);
+            }
+        }
+    }
+
+    /**
      * Rebuilds an item from its thread in the remote's order, leaving out refused events and replies the thread does
      * not allow (they wait to be refused by the remote). Removes the item when nothing of it is left. On version 2 the
      * events get the problems that keep them from counting.
@@ -805,7 +827,7 @@ final class BusStore
             'project' => $thread->opening->project,
             'tldr' => (string) $thread->opening->tldr,
             'last_event' => $last,
-            ...self::places($thread),
+            ...self::reviewOf($thread),
             'updated_at' => now(),
             'finished_at' => $finished ? ($existing->finished_at ?? now()) : null,
         ];
@@ -893,15 +915,22 @@ final class BusStore
     }
 
     /**
-     * The review places of a PR on version 2, as an item keeps them; empty for everything else.
+     * The review of a PR, as an item keeps it: its places (on version 2) and how far it is while the PR is open. Empty for everything
+     * else.
      *
-     * @return array{reviewers: ?int, places: ?string}
+     * @return array{reviewers: ?int, places: ?string, review: ?string, approvals: ?int}
      */
-    private static function places(Thread $thread): array
+    private static function reviewOf(Thread $thread): array
     {
         $wanted = $thread->reviewersWanted();
+        $review = $thread->review();
 
-        return ['reviewers' => $wanted, 'places' => $wanted !== null ? (string) json_encode(array_map(strval(...), $thread->reviewers)) : null];
+        return [
+            'reviewers' => $wanted,
+            'places' => $wanted !== null ? (string) json_encode(array_map(strval(...), $thread->reviewers)) : null,
+            'review' => $review?->status->value,
+            'approvals' => $review?->approvals,
+        ];
     }
 
     /**
@@ -981,7 +1010,7 @@ final class BusStore
                     'tldr' => (string) $message->tldr,
                     'depth' => $depth,
                     'last_event' => $event,
-                    ...self::places(Thread::open($message)),
+                    ...self::reviewOf(Thread::open($message)),
                     'created_at' => $now,
                     'updated_at' => $now,
                     'finished_at' => null,
@@ -992,7 +1021,7 @@ final class BusStore
                     'state' => $next->state->value,
                     'holder' => $next->holder !== null ? (string) $next->holder : null,
                     'last_event' => $event,
-                    ...self::places($next),
+                    ...self::reviewOf($next),
                     'updated_at' => $now,
                     'finished_at' => $next->isFinished() ? $now : null,
                 ]);
@@ -1105,10 +1134,29 @@ final class BusStore
             'addressed_to' => $item->addressed_to,
             'holder' => $item->holder,
             ...($item->reviewers !== null ? ['reviewers' => (int) $item->reviewers, 'places' => self::stringsOf($item->places)] : []),
+            ...self::reviewArray($item),
             'created_at' => Date::parse($item->created_at)->toIso8601String(),
             'updated_at' => Date::parse($item->updated_at)->toIso8601String(),
             'last_event' => (int) $item->last_event,
         ];
+    }
+
+    /**
+     * How far the review of an open PR is, with the text that people read.
+     *
+     * @return array{review?: array{status: string, approved: int, label: string}}
+     */
+    private static function reviewArray(stdClass $item): array
+    {
+        $status = ReviewStatus::tryFrom((string) $item->review);
+        // A finished one can still have it, when an older aibus finished it.
+        if ($status === null || $item->finished_at !== null) {
+            return [];
+        }
+        $wanted = $item->reviewers !== null ? (int) $item->reviewers : null;
+        $review = new Review($status, (int) $item->approvals, $wanted !== null ? count(self::stringsOf($item->places)) : 0, $wanted);
+
+        return ['review' => ['status' => $status->value, 'approved' => $review->approvals, 'label' => $review->label()]];
     }
 
     /**

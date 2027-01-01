@@ -17,6 +17,9 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 - **A bar with the types** on Open and Closed (BUS-8), with how many items there are of each. `t` and `T` show one type.
 - **A Settings tab** (BUS-9) to choose between the table and the cards. You keep the table until you choose the cards; a new installation starts
   with cards.
+- **How far the review of a `PR` is** (BUS-12), where it only said `open`: `open 0/1`, `in review, 0/1 approved`, `changes requested`, `updated, review
+  again` or `approved 1/1`. In `aibus tui`, `aibus item:list` and `item:show`, and as `review` for agents (`bus_list`, `bus_get`, `bus_inbox`) and other
+  clients. Open PRs that were already there have it too. The state itself stays `open`.
 - The client API gives the number of `open` items of each bus (`status`, `bus.list`), and so does `bus_buses` for agents.
 
 ### Changed

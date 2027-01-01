@@ -328,13 +328,13 @@ final class BusData
     }
 
     /**
-     * The state of an item; for a PR with review places also how many are taken, such as `open 1/2`.
+     * The state of an item; for an open PR how far its review is, such as `open 0/1` or `changes requested`.
      *
      * @param  array<string, mixed>  $item
      */
     public static function state(array $item): string
     {
-        return $item['state'].(isset($item['reviewers']) ? ' '.count($item['places'])."/{$item['reviewers']}" : '');
+        return $item['review']['label'] ?? $item['state'];
     }
 
     /**

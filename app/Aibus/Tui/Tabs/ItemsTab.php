@@ -34,6 +34,11 @@ final class ItemsTab extends BusTab
 
     private const int CARDS_PERCENT = 45;
 
+    /** Below this width the table leaves out the project when a state is longer than this. */
+    private const int NARROW = 100;
+
+    private const int SHORT_STATE = 10;
+
     private readonly CardList $cards;
 
     /** The thread next to the cards, and of which item and load of the data it is. */
@@ -115,15 +120,7 @@ final class ItemsTab extends BusTab
         }
         $this->showsBeside = false;
 
-        $rows = array_map(fn (array $item) => [
-            $item['bus'], $item['id'], $item['type'], BusData::state($item), (string) $item['project'],
-            $item['poster'].' → '.($item['addressed_to'] ?? 'anyone'),
-            $this->age($item), $item['tldr'],
-        ], $this->rows());
-
-        return $this->closed
-            ? Theme::pane('Closed', $this->table(['Bus', 'Id', 'Type', 'State', 'Project', 'From → to', 'Closed', 'TLDR'], $rows, $this->nothing(), [8, 10, 17, 10, 14, 34, 7, 0]))
-            : Theme::pane('Open', $this->table(['Bus', 'Id', 'Type', 'State', 'Project', 'From → to', 'Age', 'TLDR'], $rows, $this->nothing(), [8, 10, 17, 9, 14, 34, 5, 0]));
+        return BufferWidget::new(fn (BufferContext $context) => $context->draw(Theme::pane($this->title(), $this->itemTable($context->area->width))));
     }
 
     protected function keys(): string
@@ -174,6 +171,29 @@ final class ItemsTab extends BusTab
     {
         // Another item is chosen now: the keys must not go on in a thread the user did not open.
         $this->inThread = false;
+    }
+
+    private function itemTable(int $width): Widget
+    {
+        $rows = array_map(fn (array $item): array => [
+            'Bus' => (string) $item['bus'],
+            'Id' => (string) $item['id'],
+            'Type' => (string) $item['type'],
+            'State' => BusData::state($item),
+            'Project' => (string) $item['project'],
+            'From → to' => $item['poster'].' → '.($item['addressed_to'] ?? 'anyone'),
+            $this->closed ? 'Closed' : 'Age' => $this->age($item),
+            'TLDR' => (string) $item['tldr'],
+        ], $this->rows());
+        $widths = ['Bus' => 8, 'Id' => 10, 'Type' => 17, 'State' => 10, 'Project' => 14, 'From → to' => 34, $this->closed ? 'Closed' : 'Age' => 7, 'TLDR' => 0];
+
+        // How far a review is can be long. In a small window the project makes room for it, or the age and the addressee would go.
+        if ($width < self::NARROW && max([0, ...array_map(fn (array $row): int => mb_strlen($row['State']), $rows)]) > self::SHORT_STATE) {
+            unset($widths['Project']);
+            $rows = array_map(fn (array $row): array => array_diff_key($row, ['Project' => '']), $rows);
+        }
+
+        return $this->table(array_keys($widths), array_map(array_values(...), $rows), $this->nothing(), array_values($widths));
     }
 
     private function isInThread(): bool

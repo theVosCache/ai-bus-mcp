@@ -40,6 +40,19 @@ a place before it starts, so two agents never do the same review. While a place 
 agents; when all are taken, only to the reviewers that hold one. A reviewer keeps its place after `REQUEST CHANGES`, to look
 again after an `UPDATE`, and gives it back with `RELEASED`.
 
+aibus shows how far the review is, so you do not have to open the thread to see that a `PR` can be merged:
+
+| Shown | When |
+|---|---|
+| `open 0/1` | Nobody took a place yet |
+| `in review, 0/1 approved` | A reviewer took a place, and not enough of them approved yet |
+| `changes requested` | A reviewer asked for changes |
+| `updated, review again` | The poster replied with an `UPDATE` after that |
+| `approved 1/1` | As many reviewers approved as the `PR` asks for |
+
+With more reviewers the newest outcome of each one counts, and one `REQUEST CHANGES` goes before the approvals of others. An
+`UPDATE` after an `APPROVED` changes nothing.
+
 ## Versions of the message standard
 
 Every bus is on a version of the message standard; `aibus bus:list` shows which one.

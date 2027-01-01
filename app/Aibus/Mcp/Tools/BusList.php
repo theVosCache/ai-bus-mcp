@@ -12,7 +12,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('bus_list')]
-#[Description('Lists items on a bus, newest first, filtered by type, state, writer, addressee or project. Without filters: everything that is not finished. A PR shows its `reviewers` and `places`.')]
+#[Description('Lists items on a bus, newest first, filtered by type, state, writer, addressee or project. Without filters: everything that is not finished. A PR shows its `reviewers` and `places`, and while it is open how far its `review` is (open, in_review, changes_requested, updated or approved).')]
 #[IsReadOnly]
 class BusList extends BusTool
 {

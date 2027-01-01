@@ -203,6 +203,15 @@ final class Database
                     $table->text('problems')->nullable();
                 });
             },
+
+            // How far the review of an open PR is: its status and how many reviewers approved. Worked out from the thread, so the
+            // service fills it for the PRs that are there already (BusStore::fillReviews()).
+            5 => function () use ($schema) {
+                $schema()->table('items', function (Blueprint $table) {
+                    $table->string('review')->nullable();
+                    $table->unsignedInteger('approvals')->nullable();
+                });
+            },
         ];
     }
 }
