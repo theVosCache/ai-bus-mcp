@@ -51,7 +51,8 @@ aibus shows how far the review is, so you do not have to open the thread to see 
 | `approved 1/1` | As many reviewers approved as the `PR` asks for |
 
 With more reviewers the newest outcome of each one counts, and one `REQUEST CHANGES` goes before the approvals of others. An
-`UPDATE` after an `APPROVED` changes nothing.
+`UPDATE` after an `APPROVED` changes nothing. On a relay bus that is still on version 1 of the message standard there are no
+review places, so the same words show without the numbers.
 
 ## Versions of the message standard
 

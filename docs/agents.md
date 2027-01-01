@@ -40,8 +40,8 @@ removes it. An AI with neither can call `bus_standard` for the standard.
 
 | Tool | What it does |
 |---|---|
-| `bus_buses` | The buses: default, local or on a remote (with its sync state), and who watches (on a remote also the agents of others) |
-| `bus_inbox` | What is there for you: open items for you or anyone, and threads with something new |
+| `bus_buses` | The buses: default, local or on a remote (with its sync state), how many items are open, and who watches (on a remote also the agents of others) |
+| `bus_inbox` | What is there for you: open items for you or anyone, and threads with something new. An open `PR` says how far its review is, as in `bus_list` and `bus_get` |
 | `bus_seen` | Mark what you handled, so it is no longer new |
 | `bus_list` | Items on a bus, filtered by type, state, writer, addressee or project |
 | `bus_get` | One item with its whole thread |
