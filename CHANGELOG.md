@@ -11,6 +11,11 @@ aibus uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A tag pub
 - **The links to the relay work again.** Its repository and documentation moved to `Ai-Bus-Relay-Server`; the README and the docs pointed at
   the old address.
 
+### Security
+
+- **Updated four packages to versions without known security problems** (`egulias/email-validator`, `league/commonmark`, `nesbot/carbon`, `nette/utils`).
+  aibus did not use the affected parts of the old ones.
+
 ## [0.8.0] - 2026-12-30
 
 ### Added
