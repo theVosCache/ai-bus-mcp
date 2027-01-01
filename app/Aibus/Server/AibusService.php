@@ -145,6 +145,7 @@ final class AibusService extends ServiceDefinition
         $this->lockHome($service);
         Database::open();
         resolve(MoveToVersion2::class)->localBuses();
+        $this->state->store->fillReviews();
         StandardCopy::sync();
         $this->state->attach($service);
 

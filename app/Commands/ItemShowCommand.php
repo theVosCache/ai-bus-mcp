@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
+use App\Aibus\Tui\BusData;
 use App\Commands\Concerns\TalksToServer;
 use Illuminate\Support\Facades\Date;
 use LaravelZero\Framework\Commands\Command;
@@ -25,7 +26,7 @@ class ItemShowCommand extends Command
             return self::FAILURE;
         }
 
-        $this->line("{$item['bus']}/{$item['id']}  {$item['type']}  {$item['state']}".($item['holder'] ? "  held by {$item['holder']}" : '').self::places($item));
+        $this->line("{$item['bus']}/{$item['id']}  {$item['type']}  ".BusData::state($item).($item['holder'] ? "  held by {$item['holder']}" : '').self::places($item));
         foreach ($item['thread'] as $event) {
             $this->newLine();
             $this->line("<fg=gray>#{$event['event']} ".LocalTime::iso(Date::parse($event['created_at'])).'</>'.self::remoteNote($event));

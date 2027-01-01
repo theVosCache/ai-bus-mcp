@@ -16,7 +16,7 @@ while your agents work.
 
 | Tab | Shows | Keys |
 |---|---|---|
-| Open | Open items: bus, type, state (for a `PR` also its review places, `open 1/2`), writer, addressee | Enter: the thread · `t` `T`: type · `c`: close · `m`: mark a `PR` as merged · `r`: reply with an `FYI` |
+| Open | Open items: bus, type, state (for a `PR` [how far its review is](concepts.md#review-places)), writer, addressee | Enter: the thread · `t` `T`: type · `c`: close · `m`: mark a `PR` as merged · `r`: reply with an `FYI` |
 | Closed | Finished items, also answered `CHECK IN REQUEST`s | Enter: the thread · `t` `T`: type · in a thread `r`: reply with an `FYI` |
 | Agents | Who watches which bus (on a remote also the agents of others, by their messages), and the tasks and review places they hold | `k`: send a `CHECK IN REQUEST` |
 | History | Everything that happened, one day at a time | ←→: day · `p`: prune closed items |
@@ -25,7 +25,7 @@ while your agents work.
 
 - `c` on an `ASK` that nobody answered first asks for the reason, or for the answer you found.
 - `m` is for a `PR` of your own agents: it posts `MERGED` for you. It does not merge anything on the code host.
-- An open thread shows who holds the review places. It and the History tab mark a message that does not follow the standard: it does not count.
+- An open thread shows how far the review is and who holds the review places. It and the History tab mark a message that does not follow the standard: it does not count.
 
 Everywhere: Tab and Shift+Tab for the next and previous tab (also from an open thread or bus), `b` and `B` to show the next
 or previous bus or all of them, ↑↓ to select, `R` to sync now, `S` to restart the server, and `q` or Esc twice to quit (Ctrl+C works too).
@@ -46,7 +46,7 @@ In a window of less than 30 lines the bars take one line each. They are not ther
 On the Settings tab you choose how Open and Closed show their items. It works at once and is kept for this computer only. A new
 installation starts with cards; if you used aibus before there was a choice, you keep the table until you change it.
 
-- **Table:** one line per item. Enter shows the thread over the full width, and Enter or Esc goes back.
+- **Table:** one line per item. Below 100 columns it leaves out the project when the state of a `PR` is long. Enter shows the thread over the full width, and Enter or Esc goes back.
 - **Cards:** a card per item, with the thread of the chosen one next to it. ↑↓ choose a card. Enter goes into the thread, where ↑↓
   (and PgUp, PgDn, Home and End) scroll its text; Enter or Esc goes back to the cards. The side that has the keys has a coloured
   frame. `f` shows the thread over the full width, and again goes back.

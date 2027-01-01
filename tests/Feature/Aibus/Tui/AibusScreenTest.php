@@ -515,7 +515,7 @@ it('shows how many review places of a PR are taken and by whom, and the version 
     $pr = $this->api->handle($this->claude, 'message.post', ['type' => 'PR', 'project' => 'webshop-api', 'tldr' => 'Cache the products', 'body' => 'Look.', 'refs' => ['https://example.com/1'], 'reviewers' => 2]);
     $this->api->handle($this->codex, 'message.reply', ['id' => $pr['id'], 'type' => 'CLAIM', 'tldr' => 'Mine']);
     $this->screen->tick();
-    expect(($this->text)())->toContain('open 1/2');
+    expect(($this->text)())->toContain('in review, 0/2 approved');
 
     $this->screen->showItem('local', $pr['id']);
     expect(($this->text)())->toContain('reviewers 1/2: codex@matthijs');

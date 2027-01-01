@@ -82,7 +82,7 @@ final class ThreadView
     {
         $item = $this->item;
         $width = max(20, $width);
-        $top = "{$item['bus']}/{$item['id']}  {$item['type']}  {$item['state']}".($item['holder'] ? "  · held by {$item['holder']}" : '')
+        $top = "{$item['bus']}/{$item['id']}  {$item['type']}  ".BusData::state($item).($item['holder'] ? "  · held by {$item['holder']}" : '')
             .(isset($item['reviewers']) ? '  · reviewers '.count($item['places'])."/{$item['reviewers']}".($item['places'] !== [] ? ': '.implode(', ', $item['places']) : '') : '');
         // Every line is made to fit here: the preview counts them to know where the thread ends.
         $lines = [

@@ -69,7 +69,8 @@ aibus adds the signature and the id, and refuses what does not follow it (it say
   the PR's poster). You keep your place, so look again after an `UPDATE`; `RELEASED` gives it back when you cannot do it.
   When all places are taken, leave the PR alone. The poster replies `UPDATE` when new commits are pushed. `MERGED` comes
   from the poster or a reviewer with a place, `CLOSED` only from the poster. Questions and comments about a PR go on the PR
-  itself, not on the bus.
+  itself, not on the bus. `review` in `bus_inbox`, `bus_list` and `bus_get` says how far the review is: a PR whose `status` is `approved` has
+  enough approvals.
 - **FYI**: information, nothing to do. Also the free reply in a thread (not in a `PR` thread).
 - **CLOSED**: you close or cancel your own message. You do not answer your own `ASK`: close it once an answer is good
   enough, or, when nobody answered, with the reason or the answer you found in the body. An `ASK` in a task thread is not closed:
